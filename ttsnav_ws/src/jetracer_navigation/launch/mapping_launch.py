@@ -25,7 +25,31 @@ def generate_launch_description():
         description='Use the /clock topic (Isaac Sim) instead of the system clock',
     )
 
-    slam_params_path = os.path.expanduser('~/tts_robot/slam_config/mapper_params_online_async.yaml')
+    slam_params_file = LaunchConfiguration('slam_params_file')
+
+    declare_slam_params_file_cmd = DeclareLaunchArgument(
+        'slam_params_file',
+        default_value=os.path.expanduser('~/tts_robot/slam_config/mapper_params_online_async.yaml'),
+        description=(
+            'slam_toolbox parameters. For factory.usda use '
+            'slam_params_file:=~/tts_robot/slam_config/mapper_params_factory.yaml'
+        ),
+    )
+
+    # factory.usda publishes its point cloud in the lidar's own frame
+    # (leatherback_lidar); this is where that lidar sits on the leatherback
+    # chassis (Lidar_01's mount in the USD). Harmless for jetracer.usda,
+    # whose cloud is still labelled base_link.
+    lidar_tf_node = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='leatherback_lidar_tf',
+        arguments=[
+            '--x', '0.0945', '--y', '0.0340', '--z', '0.1997',
+            '--frame-id', 'base_link', '--child-frame-id', 'leatherback_lidar',
+        ],
+        parameters=[{'use_sim_time': use_sim_time}],
+    )
 
     pointcloud_to_laserscan_node = Node(
         package='pointcloud_to_laserscan',
@@ -54,7 +78,7 @@ def generate_launch_description():
         executable='async_slam_toolbox_node',
         name='slam_toolbox',
         output='screen',
-        parameters=[slam_params_path, {'use_sim_time': use_sim_time}],
+        parameters=[slam_params_file, {'use_sim_time': use_sim_time}],
     )
 
     # slam_toolbox is a managed lifecycle node here (same as map_server/amcl
@@ -77,6 +101,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         declare_use_sim_time_cmd,
+        declare_slam_params_file_cmd,
+        lidar_tf_node,
         pointcloud_to_laserscan_node,
         slam_toolbox_node,
         lifecycle_manager_node,

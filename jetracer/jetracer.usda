@@ -7,8 +7,8 @@
                 double radius = 5
             }
             dictionary Perspective = {
-                double3 position = (13.134212037380784, -2.841280447939981, 8.972566107819649)
-                double3 target = (16.028281136432362, 9.951534292563581, -6.376119973244744)
+                double3 position = (14.548431775092508, 0.40808477951261607, 5.256177452872126)
+                double3 target = (15.8670253693904, 16.409907238699304, -4.319890995615858)
             }
             dictionary Right = {
                 double3 position = (0, -5, 0)
@@ -283,7 +283,7 @@ def "Render" (
                 no_delete = true
             )
             {
-                rel camera = </leatherback/Rigid_Bodies/Chassis/Camera_Left>
+                rel camera = </OmniverseKit_Persp>
                 token omni:rtx:ambientOcclusion:denoiserMode = "none"
                 token omni:rtx:background:source:texture:textureMode = "repeatMirrored"
                 token omni:rtx:background:source:type = "domeLight"
@@ -1217,6 +1217,36 @@ def "Render" (
                 custom bool overrideClipRange = 0
                 uniform int2 resolution = (1280, 720)
             }
+
+            def RenderProduct "Replicator_51" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </leatherback_ROS_01/Rigid_Bodies/Chassis/Camera_Left>
+                bool omni:rtx:material:db:syncLoads = 1
+                bool omni:rtx:rt:ecoMode:enabled
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (1280, 720)
+            }
+
+            def RenderProduct "Replicator_52" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </leatherback_ROS_01/Rigid_Bodies/Chassis/Camera_Left>
+                bool omni:rtx:material:db:syncLoads = 1
+                bool omni:rtx:rt:ecoMode:enabled = 0
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (1280, 720)
+            }
         }
     }
 
@@ -1279,6 +1309,8 @@ def "Render" (
             </Render/OmniverseKit/HydraTextures/Replicator_48>,
             </Render/OmniverseKit/HydraTextures/Replicator_49>,
             </Render/OmniverseKit/HydraTextures/Replicator_50>,
+            </Render/OmniverseKit/HydraTextures/Replicator_51>,
+            </Render/OmniverseKit/HydraTextures/Replicator_52>,
         ]
     }
 
@@ -1315,10 +1347,10 @@ over "OmniverseKit_Persp" (
     float exposure:time = 0.02
     float focalLength = 18.147562
     float focusDistance = 400
-    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -20.189450446953483)
-    float3 xformOp:rotateXYZ = (40.51526, -1.192708e-12, -12.747233)
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -18.69486822666536)
+    float3 xformOp:rotateXYZ = (59.18753, -1.209406e-12, -4.710685)
     float3 xformOp:scale = (1, 1, 1)
-    double3 xformOp:translate = (13.134212037380784, -2.841280447939981, 8.972566107819649)
+    double3 xformOp:translate = (14.548431775092508, 0.40808477951261607, 5.256177452872126)
     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
 }
 
@@ -6734,14 +6766,14 @@ def "leatherback_ROS_01" (
                 displayName = "Name Override"
                 doc = "Name override for prim lookup in base name search"
             )
-            vector3f physics:angularVelocity = (102.22541, -113.890045, -5.7984076)
-            vector3f physics:velocity = (-0.0015650745, 0.04514727, -0.19066301)
-            quatd xformOp:orient = (0.9999279382161049, -0.00970810952912469, -0.005787965624775715, -0.004046039815224162)
-            double3 xformOp:translate = (-8.46309020996091, 0.3736767578125182, 2.8251035138964653)
+            vector3f physics:angularVelocity = (-12.431352, 49.42917, 16.507324)
+            vector3f physics:velocity = (-0.025401708, 0.04411722, -0.74900043)
+            quatd xformOp:orient = (0.9997192200462401, -0.01411431887370474, 0.015315492616891987, 0.011300564533269615)
+            double3 xformOp:translate = (-16.856377868652316, 1.1679920959472838, 3.865506127476692)
 
             def Lidar "Lidar_01"
             {
-                bool drawLines = 1
+                bool drawLines = 0
                 bool drawPoints = 0
                 bool enabled = 1
                 bool enableSemantics = 0
@@ -6750,13 +6782,13 @@ def "leatherback_ROS_01" (
                 float horizontalResolution = 0.4
                 float maxRange = 12
                 float minRange = 0.1
-                float rotationRate = 20
+                float rotationRate = 40
                 float verticalFov = 1
                 float verticalResolution = 1
                 token visibility = "inherited"
                 quatd xformOp:orient = (1, 0, 0, 0)
                 double3 xformOp:scale = (100, 100, 100)
-                double3 xformOp:translate = (9.472813844648385, -3.4201024823728403, 16.108475608601736)
+                double3 xformOp:translate = (9.454692002971058, 3.3995077052909437, 19.974063210467754)
                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
                 float yawOffset = 0
             }
@@ -6776,210 +6808,210 @@ def "leatherback_ROS_01" (
 
         over "Suspension_Arm_Rear_Lower_Right"
         {
-            vector3f physics:angularVelocity = (100.46227, -334.84073, -8.373548)
-            vector3f physics:velocity = (-0.032390177, 0.038724896, -0.21217313)
-            quatd xformOp:orient = (0.9978575927344244, 0.06504117466116242, -0.006074108975904016, -0.0036021411833189374)
-            double3 xformOp:translate = (-24.442952423095676, -6.056281585693341, 3.262845054268837)
+            vector3f physics:angularVelocity = (-10.148066, -53.51879, 19.694988)
+            vector3f physics:velocity = (0.025981486, 0.0648265, -0.7046639)
+            quatd xformOp:orient = (0.9840858706401072, 0.17667125045263476, 0.017188491205483398, 0.008174609475907138)
+            double3 xformOp:translate = (-32.62981727600095, -5.738326568603497, 4.084000736474991)
         }
 
         over "Suspension_Arm_Rear_Lower_Left"
         {
-            vector3f physics:angularVelocity = (108.38942, 658.57086, 3.2044876)
-            vector3f physics:velocity = (0.0727037, 0.04320415, -0.10485597)
-            quatd xformOp:orient = (0.9995662275502186, -0.028591710797435714, -0.005710523919089548, -0.004154603623677045)
-            double3 xformOp:translate = (-24.340909271240207, 7.018402557373065, 3.4612100571393967)
+            vector3f physics:angularVelocity = (-27.490452, 728.4141, -4.5166497)
+            vector3f physics:velocity = (-0.0011738522, 0.0402188, -0.2214418)
+            quatd xformOp:orient = (0.9893550722011822, -0.14427152339978444, 0.01371225064553579, 0.013200107118237046)
+            double3 xformOp:translate = (-32.91701629638669, 7.396629791259784, 4.214653745293617)
         }
 
         over "Suspension_Arm_Front_Lower_Right"
         {
-            vector3f physics:angularVelocity = (98.38733, -799.53253, -98.09293)
-            vector3f physics:velocity = (-0.06526033, -0.024140697, 0.6634569)
-            quatd xformOp:orient = (0.9984310115662635, 0.055507146626916457, -0.005961655918855618, 0.004350916548389839)
-            double3 xformOp:translate = (7.6126162719726835, -6.386443634033185, 3.5782743245363235)
+            vector3f physics:angularVelocity = (-10.062362, -43.132217, 8.041423)
+            vector3f physics:velocity = (-0.08539651, 0.05446739, -0.7758728)
+            quatd xformOp:orient = (0.9975696432620366, 0.06480905071534865, 0.01629365548538824, 0.019725885996627664)
+            double3 xformOp:translate = (-0.5546028900146212, -5.116626281738263, 3.8779765367507935)
         }
 
         over "Suspension_Arm_Front_Lower_Left"
         {
-            vector3f physics:angularVelocity = (106.67772, 681.465, 101.26456)
-            vector3f physics:velocity = (0.10983468, -0.021494206, 0.4844703)
-            quatd xformOp:orient = (0.9989854837963686, -0.04386839318925503, -0.005686944077380685, -0.008439544430177944)
-            double3 xformOp:translate = (7.687575073242215, 6.852653961181659, 3.571438416838646)
+            vector3f physics:angularVelocity = (-8.826044, -91.438515, 3.6232016)
+            vector3f physics:velocity = (-0.087052085, 0.031162739, -0.81774366)
+            quatd xformOp:orient = (0.9951912876953771, -0.0968888480119425, 0.0141844823466509, 0.002377495887140839)
+            double3 xformOp:translate = (-0.8583004760741915, 8.190086822509784, 3.474615141749382)
         }
 
         over "Upright_Rear_Right"
         {
-            vector3f physics:angularVelocity = (102.02889, -138.51581, -6.085424)
-            vector3f physics:velocity = (-0.099506155, -0.0048580617, 0.031744435)
-            quatd xformOp:orient = (0.9996982993873874, -0.023525298735290533, -0.005731494612955552, -0.004125589761782366)
-            double3 xformOp:translate = (-24.517148284912082, -10.335799713134747, 5.365046113729477)
+            vector3f physics:angularVelocity = (-14.249618, 131.41052, 13.968864)
+            vector3f physics:velocity = (0.0676251, 0.08217272, -0.6639196)
+            quatd xformOp:orient = (0.9976426804516974, -0.0659303600092932, 0.014708968296159268, 0.012079570433590033)
+            double3 xformOp:translate = (-32.51437499999997, -9.872790832519513, 5.354267358779907)
         }
 
         over "Shock_Rear_Right_Lower"
         {
-            vector3f physics:angularVelocity = (102.413605, -90.30198, -5.523512)
-            vector3f physics:velocity = (-0.08789589, -0.016806941, -0.11289028)
-            quatd xformOp:orient = (0.9999073001823857, 0.0116413283362354, -0.00587298421215466, -0.0039215523691678725)
-            double3 xformOp:translate = (-22.692340164184543, -5.904170532226544, 6.281033158302307)
+            vector3f physics:angularVelocity = (-11.943821, 27.448317, 17.187927)
+            vector3f physics:velocity = (0.034965746, 0.07176458, -0.68812793)
+            quatd xformOp:orient = (0.9995280502759345, 0.024112380657563603, 0.015736347779292226, 0.010706874856038722)
+            double3 xformOp:translate = (-30.763047485351535, -5.611392517089826, 6.792952120304108)
         }
 
         over "Upright_Rear_Left"
         {
-            vector3f physics:angularVelocity = (106.61285, 435.9307, 0.6096531)
-            vector3f physics:velocity = (0.28610626, -0.0042139105, 0.37648275)
-            quatd xformOp:orient = (0.9999144549834489, 0.011009606844798132, -0.005870577398975406, -0.003925250728040766)
-            double3 xformOp:translate = (-24.350064544677707, 11.298778991699237, 5.829257518053055)
+            vector3f physics:angularVelocity = (-8.70338, -118.65472, 21.711884)
+            vector3f physics:velocity = (-0.060605623, 0.044829313, 0.31058162)
+            quatd xformOp:orient = (0.9996160221728522, 0.020138004439945952, 0.015693620907008456, 0.010769366523976394)
+            double3 xformOp:translate = (-32.98219993591306, 11.70666549682619, 5.70332296192646)
         }
 
         over "Shock_Rear_Left_Lower"
         {
-            vector3f physics:angularVelocity = (103.0244, -13.769781, -4.631535)
-            vector3f physics:velocity = (0.104142554, -0.016217042, 0.102022104)
-            quatd xformOp:orient = (0.9998293028330049, -0.017073193098647535, -0.005758007610570673, -0.004088596610129095)
-            double3 xformOp:translate = (-22.59401634216306, 6.853321533203143, 6.5782129764556885)
+            vector3f physics:angularVelocity = (-16.196814, 219.2139, 11.25012)
+            vector3f physics:velocity = (0.09939883, 0.051527973, -0.07604157)
+            quatd xformOp:orient = (0.9991267958309212, -0.0371937403861083, 0.015050460498932276, 0.01165140195416385)
+            double3 xformOp:translate = (-31.044858245849582, 7.42962692260744, 7.032810151576996)
         }
 
         over "Upright_Front_Right"
         {
-            vector3f physics:angularVelocity = (107.13485, 763.15857, 112.26134)
-            vector3f physics:velocity = (0.08674312, -0.121589, 1.0995426)
-            quatd xformOp:orient = (0.9999268623236157, 0.01048898476927962, -0.005844445528987027, -0.001446948035481051)
-            double3 xformOp:translate = (8.097988815307644, -11.19525100708006, 6.105174124240875)
+            vector3f physics:angularVelocity = (-13.144266, 77.28415, 19.055014)
+            vector3f physics:velocity = (-0.06419862, 0.06874624, -0.7570244)
+            quatd xformOp:orient = (0.9992417576674055, -0.03474270292889609, 0.015043730836414323, 0.009085179660854134)
+            double3 xformOp:translate = (0.1822058868408476, -9.749671478271466, 6.396243721246719)
         }
 
         over "Shock_Front_Right_Lower"
         {
-            vector3f physics:angularVelocity = (102.95131, 15.76141, 11.654036)
-            vector3f physics:velocity = (-0.06038584, -0.10697188, 0.91591585)
-            quatd xformOp:orient = (0.998752566506435, 0.049448980995157564, -0.005946608175012097, 0.003570297825481993)
-            double3 xformOp:translate = (10.439306945800809, -6.309768218994122, 6.641677021980286)
+            vector3f physics:angularVelocity = (-11.611744, 17.405735, 13.578382)
+            vector3f physics:velocity = (-0.0833553, 0.058699526, -0.7667145)
+            quatd xformOp:orient = (0.9997943821971538, 0.0014757942908034346, 0.015516474228500247, 0.012971290827790536)
+            double3 xformOp:translate = (2.4028365325928007, -4.688998718261701, 6.673885881900787)
         }
 
         over "Upright_Front_Left"
         {
-            vector3f physics:angularVelocity = (97.83486, -898.2337, -111.37915)
-            vector3f physics:velocity = (-0.087166116, -0.11967725, 0.8038187)
-            quatd xformOp:orient = (0.9997744284253113, -0.019734567697603556, -0.00575903362207503, -0.00533597567185666)
-            double3 xformOp:translate = (8.217674942016629, 11.67300079345705, 6.166735291481018)
+            vector3f physics:angularVelocity = (-13.141936, 77.193115, 19.046688)
+            vector3f physics:velocity = (-0.06725103, 0.030248849, -0.87101567)
+            quatd xformOp:orient = (0.9997636435981961, 0.006811136855265589, 0.01558436031871098, 0.013542269656688937)
+            double3 xformOp:translate = (-0.33597305297848834, 12.98687789916994, 5.700303986668587)
         }
 
         over "Shock_Front_Left_Lower"
         {
-            vector3f physics:angularVelocity = (102.52587, -60.217037, 1.4265349)
-            vector3f physics:velocity = (0.078217015, -0.10220104, 0.7166195)
-            quatd xformOp:orient = (0.9992256987717917, -0.038158751705173986, -0.005704319113939667, -0.007705408864807604)
-            double3 xformOp:translate = (10.513216705322293, 6.683758239746112, 6.6328272223472595)
+            vector3f physics:angularVelocity = (-11.121078, -1.7672285, 11.824771)
+            vector3f physics:velocity = (-0.09206408, 0.03829011, -0.8456423)
+            quatd xformOp:orient = (0.9993496772449525, -0.031357001132848415, 0.015088794373673423, 0.009449304456563062)
+            double3 xformOp:translate = (2.1122996520996367, 8.063248138427753, 6.282006204128265)
         }
 
         over "Suspension_Arm_Rear_Upper_Right"
         {
-            vector3f physics:angularVelocity = (97.29515, -731.7354, -12.999294)
-            vector3f physics:velocity = (-0.13049434, -0.031249858, -0.37239397)
-            quatd xformOp:orient = (0.9968598150311531, 0.07887102817313578, -0.006123444497224305, -0.0035176012362323063)
-            double3 xformOp:translate = (-24.500315933227512, -5.440780181884747, 7.26894736289978)
+            vector3f physics:angularVelocity = (-8.912449, -109.22854, 21.419975)
+            vector3f physics:velocity = (0.09501691, 0.073876925, -0.6744138)
+            quatd xformOp:orient = (0.9645645418037398, 0.2631595902211068, 0.01784518637310125, 0.006619976805838632)
+            double3 xformOp:translate = (-32.53735855102536, -4.953547973632794, 8.135692775249481)
         }
 
         over "Wheel_Rear_Right"
         {
-            vector3f physics:angularVelocity = (36.05459, -137.95319, -9.189049)
-            vector3f physics:velocity = (-0.09569282, -0.003826756, 0.072204694)
-            quatd xformOp:orient = (0.9996098792216276, -0.023560515375392704, -0.014478548483886246, -0.0039195805347961655)
-            double3 xformOp:translate = (-24.52577903747556, -11.6897311401367, 5.177978053689003)
+            vector3f physics:angularVelocity = (-14.068921, 131.41527, 13.992785)
+            vector3f physics:velocity = (0.067178905, 0.086251885, -0.702749)
+            quatd xformOp:orient = (0.9975458916870857, -0.06599629615913316, 0.020235091872028158, 0.011714261753246438)
+            double3 xformOp:translate = (-32.48633697509763, -11.237403411865216, 5.282334610819817)
         }
 
         over "Shock_Rear_Right_Upper"
         {
-            vector3f physics:angularVelocity = (102.413605, -90.30198, -5.523512)
-            vector3f physics:velocity = (-0.059059605, -0.070064865, -0.30259523)
-            quatd xformOp:orient = (0.9999073001823857, 0.0116413283362354, -0.00587298421215466, -0.0039215523691678725)
-            double3 xformOp:translate = (-22.717088012695285, -4.427882690429669, 9.413504600524902)
+            vector3f physics:angularVelocity = (-11.943821, 27.448317, 17.187927)
+            vector3f physics:velocity = (0.086321756, 0.07302425, -0.7562618)
+            quatd xformOp:orient = (0.9995280502759345, 0.024112380657563603, 0.015736347779292226, 0.010706874856038722)
+            double3 xformOp:translate = (-30.683177261352512, -3.946277160644513, 10.564786195755005)
         }
 
         over "Suspension_Arm_Rear_Upper_Left"
         {
-            vector3f physics:angularVelocity = (118.26365, 1895.9847, 17.62642)
-            vector3f physics:velocity = (0.26442528, -0.023558117, -0.67339975)
-            quatd xformOp:orient = (0.9999427519794284, -0.00803886203641356, -0.005794732011836634, -0.0040361543426713315)
-            double3 xformOp:translate = (-24.406331329345676, 6.506184082031268, 7.380411773920059)
+            vector3f physics:angularVelocity = (-39.002964, 1247.4908, -20.58923)
+            vector3f physics:velocity = (-0.0030720327, 0.047141563, -0.2713262)
+            quatd xformOp:orient = (0.982332832501256, -0.18617179163023764, 0.013139116710332573, 0.013770758995745619)
+            double3 xformOp:translate = (-32.79623344421384, 6.861713867187518, 8.236370980739594)
         }
 
         over "Wheel_Rear_Left"
         {
-            vector3f physics:angularVelocity = (-125.859665, 437.7259, 5.740171)
-            vector3f physics:velocity = (0.2708776, -0.00066842325, 0.5044033)
-            quatd xformOp:orient = (0.9998378526819525, 0.011084323492228857, 0.013698526551195812, -0.0037089738996284568)
-            double3 xformOp:translate = (-24.3366654205322, 12.647560577392596, 5.608529970049858)
+            vector3f physics:angularVelocity = (-50.241135, -119.523705, 23.400011)
+            vector3f physics:velocity = (-0.056947377, 0.038204715, 0.27584484)
+            quatd xformOp:orient = (0.9984680372998544, 0.01975182425610742, 0.05039903429768622, 0.011462166941419076)
+            double3 xformOp:translate = (-33.018201141357395, 13.058880310058612, 5.507746711373329)
         }
 
         over "Shock_Rear_Left_Upper"
         {
-            vector3f physics:angularVelocity = (103.0244, -13.769781, -4.631535)
-            vector3f physics:velocity = (-0.147027, -0.062148333, -0.42841077)
-            quatd xformOp:orient = (0.9998293030726247, -0.017073182561898968, -0.00575799707384626, -0.004088596851628613)
-            double3 xformOp:translate = (-22.639125137329074, 5.503395538330096, 9.525637328624725)
+            vector3f physics:angularVelocity = (-16.196814, 219.2139, 11.25012)
+            vector3f physics:velocity = (0.019042846, 0.043350104, -0.6322921)
+            quatd xformOp:orient = (0.999126796067119, -0.03719372984961352, 0.015050471035732373, 0.011651401723836838)
+            double3 xformOp:translate = (-30.912392883300754, 6.073883514404315, 10.339875519275665)
         }
 
         over "Suspension_Arm_Front_Upper_Right"
         {
-            vector3f physics:angularVelocity = (99.04439, -682.1344, -82.28994)
-            vector3f physics:velocity = (0.35003275, -0.10730335, 0.66359705)
-            quatd xformOp:orient = (0.9974238111981776, 0.07119782573974852, -0.005999685555278515, 0.0063729301010126875)
-            double3 xformOp:translate = (7.54042312622073, -6.279059906005841, 7.970345765352249)
+            vector3f physics:angularVelocity = (-9.990919, -45.923927, 7.7860847)
+            vector3f physics:velocity = (-0.038534433, 0.06256569, -0.7793663)
+            quatd xformOp:orient = (0.997492032429561, 0.06595303765919358, 0.0163071162108528, 0.019847418571552877)
+            double3 xformOp:translate = (-0.4404003906249727, -4.676982421874982, 8.148559182882309)
         }
 
         over "Steering_Knuckle_Right"
         {
-            vector3f physics:angularVelocity = (107.47479, 763.9651, 109.797)
-            vector3f physics:velocity = (0.069424905, -0.10901555, 1.0267253)
-            quatd xformOp:orient = (0.9994775195861031, 0.018090581897370266, -0.009341245132551053, -0.025102984444066435)
-            double3 xformOp:translate = (7.551151962280301, -11.553451080322247, 5.922199785709381)
+            vector3f physics:angularVelocity = (-13.708342, 76.54865, 21.58789)
+            vector3f physics:velocity = (-0.065080285, 0.07092086, -0.764116)
+            quatd xformOp:orient = (0.9994564115099622, -0.027484443980917844, 0.010487021665896256, -0.014883185387135848)
+            double3 xformOp:translate = (-0.3640110778808321, -10.13323928833006, 6.269440799951553)
         }
 
         over "Shock_Front_Right_Upper"
         {
-            vector3f physics:angularVelocity = (102.95131, 15.76141, 11.654036)
-            vector3f physics:velocity = (0.17138138, -0.05040934, 0.39625975)
-            quatd xformOp:orient = (0.9987525671343234, 0.049448965190386246, -0.0059466345168281125, 0.003570297203614217)
-            double3 xformOp:translate = (9.856945724487332, -5.112239379882794, 9.393644332885742)
+            vector3f physics:angularVelocity = (-11.611744, 17.405735, 13.578382)
+            vector3f physics:velocity = (-0.042533524, 0.07152876, -0.819879)
+            quatd xformOp:orient = (0.999794382559893, 0.0014757732173930774, 0.01551645315522206, 0.01297129047454627)
+            double3 xformOp:translate = (1.922518463134793, -3.2902445983886537, 9.233394265174866)
         }
 
         over "Suspension_Arm_Front_Upper_Left"
         {
-            vector3f physics:angularVelocity = (106.38107, 628.4371, 94.12645)
-            vector3f physics:velocity = (-0.4157756, -0.08880835, 0.42852688)
-            quatd xformOp:orient = (0.9984999459854784, -0.05359077948250697, -0.005656931570752752, -0.009689445116094472)
-            double3 xformOp:translate = (7.621819229126004, 6.804398040771503, 7.909582555294037)
+            vector3f physics:angularVelocity = (-8.7057495, -96.13863, 3.1933162)
+            vector3f physics:velocity = (-0.0453656, 0.040903267, -0.8057441)
+            quatd xformOp:orient = (0.995056222810387, -0.09827265299387741, 0.0141646549087415, 0.00222748090603364)
+            double3 xformOp:translate = (-0.7296974945068087, 7.996490936279315, 7.765965908765793)
         }
 
         over "Steering_Knuckle_Left"
         {
-            vector3f physics:angularVelocity = (101.766754, -908.64056, -79.46305)
-            vector3f physics:velocity = (-0.06819121, -0.11402496, 0.715103)
-            quatd xformOp:orient = (0.9994850457433954, -0.011934332864985946, -0.002229663438392942, -0.029702586340958445)
-            double3 xformOp:translate = (7.777315826416043, 12.059620361328143, 6.013233959674835)
+            vector3f physics:angularVelocity = (-12.70475, 76.547844, 21.387201)
+            vector3f physics:velocity = (-0.068379536, 0.027673159, -0.8636603)
+            quatd xformOp:orient = (0.9996512006354402, 0.013901446843765156, 0.019833759995015146, -0.010528476064129854)
+            double3 xformOp:translate = (-0.7971222686767305, 13.36376998901369, 5.58629110455513)
         }
 
         over "Shock_Front_Left_Upper"
         {
-            vector3f physics:angularVelocity = (102.52587, -60.217037, 1.4265349)
-            vector3f physics:velocity = (-0.21994635, -0.021715716, 0.1320356)
-            quatd xformOp:orient = (0.9992256991113716, -0.038158741168281725, -0.005704329650624864, -0.007705409209104308)
-            double3 xformOp:translate = (9.936339111328152, 5.461719970703143, 9.285932779312134)
+            vector3f physics:angularVelocity = (-11.121078, -1.7672285, 11.824771)
+            vector3f physics:velocity = (-0.09156488, 0.045874156, -0.84350526)
+            quatd xformOp:orient = (0.9993496777375044, -0.0313569912286902, 0.015088783165910275, 0.009449303127856893)
+            double3 xformOp:translate = (1.6930167388916288, 6.797626953125018, 8.919987082481384)
         }
 
         over "Wheel_Front_Right"
         {
-            vector3f physics:angularVelocity = (184.9194, 760.0977, 106.95467)
-            vector3f physics:velocity = (0.015713232, -0.09698586, 0.9955987)
-            quatd xformOp:orient = (0.9990909591638403, 0.017585071812469058, -0.029322658264818443, -0.025459816941852197)
-            double3 xformOp:translate = (7.53274604797366, -12.043925781249982, 5.560990050435066)
+            vector3f physics:angularVelocity = (-12.986755, 76.52756, 21.627836)
+            vector3f physics:velocity = (-0.070102945, 0.07102222, -0.7676648)
+            quatd xformOp:orient = (0.9993025435284397, -0.027931644328250845, -0.02043323399087436, -0.014026143140047445)
+            double3 xformOp:translate = (-0.3861840057372774, -10.654708404540997, 5.954814702272415)
         }
 
         over "Wheel_Front_Left"
         {
-            vector3f physics:angularVelocity = (216.33633, -915.46313, -76.73941)
-            vector3f physics:velocity = (-0.004556909, -0.10362979, 0.67773193)
-            quatd xformOp:orient = (0.9992174310703545, -0.012555967914228361, -0.023234672069328062, -0.029445256472459498)
-            double3 xformOp:translate = (7.808548660278348, 12.554005126953143, 5.658341199159622)
+            vector3f physics:angularVelocity = (-13.175548, 76.55802, 21.400097)
+            vector3f physics:velocity = (-0.073510006, 0.025850993, -0.86018616)
+            quatd xformOp:orient = (0.9995099406854036, 0.013404304663046653, -0.0259957546697288, -0.011154542873312669)
+            double3 xformOp:translate = (-0.799792556762668, 13.876751403808612, 5.257434770464897)
         }
     }
 
@@ -6987,158 +7019,158 @@ def "leatherback_ROS_01" (
     {
         over "Chassis__Arm_Rear_Lower_Right"
         {
-            float state:angular:physics:position = -6.1063366
-            float state:angular:physics:velocity = 220.97278
+            float state:angular:physics:position = -19.508503
+            float state:angular:physics:velocity = 103.022644
         }
 
         over "Chassis__Arm_Rear_Lower_Left"
         {
-            float state:angular:physics:position = 2.164399
-            float state:angular:physics:velocity = -772.53796
+            float state:angular:physics:position = 14.975487
+            float state:angular:physics:velocity = -679.47736
         }
 
         over "Chassis__Arm_Front_Lower_Right"
         {
-            float state:angular:physics:position = -7.5381665
-            float state:angular:physics:velocity = 691.8373
+            float state:angular:physics:position = -9.101749
+            float state:angular:physics:velocity = 92.97794
         }
 
         over "Chassis__Arm_Front_Lower_Left"
         {
-            float state:angular:physics:position = 3.9484222
-            float state:angular:physics:velocity = -802.5411
+            float state:angular:physics:position = 9.5579605
+            float state:angular:physics:velocity = 141.50162
         }
 
         over "Upright__Arm__Rear_Lower_Right"
         {
-            float state:angular:physics:position = -7.4974656
-            float state:angular:physics:velocity = 196.34456
+            float state:angular:physics:position = -25.26021
+            float state:angular:physics:velocity = 185.06342
         }
 
         over "Shock__Arm__Rear_Lower_Right"
         {
-            float state:angular:physics:position = -4.007056
-            float state:angular:physics:velocity = 244.5632
+            float state:angular:physics:position = -15.474246
+            float state:angular:physics:velocity = 81.025826
         }
 
         over "Upright__Arm__Rear_Lower_Left"
         {
-            float state:angular:physics:position = 4.538573
-            float state:angular:physics:velocity = -222.66237
+            float state:angular:physics:position = 18.901443
+            float state:angular:physics:velocity = -847.6832
         }
 
         over "Shock__Arm__Rear_Lower_Left"
         {
-            float state:angular:physics:position = 1.3203251
-            float state:angular:physics:velocity = -672.40784
+            float state:angular:physics:position = 12.3293915
+            float state:angular:physics:velocity = -509.56955
         }
 
         over "Upright__Arm__Front_Lower_Right"
         {
-            float state:angular:physics:position = -5.204609
-            float state:angular:physics:velocity = 1576.8102
+            float state:angular:physics:position = -11.4800825
+            float state:angular:physics:velocity = 120.95828
         }
 
         over "Shock__Arm__Front_Lower_Right"
         {
-            float state:angular:physics:position = -0.700922
-            float state:angular:physics:velocity = 822.6601
+            float state:angular:physics:position = -7.3048644
+            float state:angular:physics:velocity = 60.810383
         }
 
         over "Upright__Arm__Front_Lower_Left"
         {
-            float state:angular:physics:position = 2.7898588
-            float state:angular:physics:velocity = -1593.9712
+            float state:angular:physics:position = 11.969824
+            float state:angular:physics:velocity = 169.3905
         }
 
         over "Shock__Arm__Front_Lower_Left"
         {
-            float state:angular:physics:position = 0.6602341
-            float state:angular:physics:velocity = -748.38306
+            float state:angular:physics:position = 7.5701222
+            float state:angular:physics:velocity = 90.07484
         }
 
         over "Upright__Arm__Rear_Upper_Right"
         {
-            float state:angular:physics:position = 8.116834
-            float state:angular:physics:velocity = -593.27893
+            float state:angular:physics:position = 34.455948
+            float state:angular:physics:velocity = -240.8136
         }
 
         over "Wheel__Upright__Rear_Right"
         {
-            float state:angular:physics:position = -1.0026934
-            float state:angular:physics:velocity = 66.049675
+            float state:angular:physics:position = 0.6347688
+            float state:angular:physics:velocity = -0.18233505
         }
 
         over "Shock__Rear_Right"
         {
-            float state:linear:physics:position = -0.009941657
-            float state:linear:physics:velocity = 0.18351054
+            float state:linear:physics:position = -0.016549623
+            float state:linear:physics:velocity = 0.08303089
         }
 
         over "Upright__Arm__Rear_Upper_Left"
         {
-            float state:angular:physics:position = -2.1829
-            float state:angular:physics:velocity = 1460.1996
+            float state:angular:physics:position = -23.771069
+            float state:angular:physics:velocity = 1367.1364
         }
 
         over "Wheel__Upright__Rear_Left"
         {
-            float state:angular:physics:position = 2.2426772
-            float state:angular:physics:velocity = 232.53609
+            float state:angular:physics:position = 3.9803753
+            float state:angular:physics:velocity = 41.58114
         }
 
         over "Shock__Rear_Left"
         {
-            float state:linear:physics:position = -0.009936284
-            float state:linear:physics:velocity = 0.58615124
+            float state:linear:physics:position = -0.0132811405
+            float state:linear:physics:velocity = 0.54508966
         }
 
         over "Upright__Arm__Front_Upper_Right"
         {
-            float state:angular:physics:position = -7.021206
-            float state:angular:physics:velocity = 1458.3511
+            float state:angular:physics:position = -11.612212
+            float state:angular:physics:velocity = 123.762535
         }
 
         over "Knuckle__Upright__Front_Right"
         {
-            float state:angular:physics:position = -2.8759441
-            float state:angular:physics:velocity = -2.6151376
+            float state:angular:physics:position = -2.917074
+            float state:angular:physics:velocity = 2.697149
         }
 
         over "Shock__Front_Right"
         {
-            float state:linear:physics:position = 0.010999401
-            float state:linear:physics:velocity = -0.5693308
+            float state:linear:physics:position = 0.009987864
+            float state:linear:physics:velocity = -0.067433216
         }
 
         over "Upright__Arm__Front_Upper_Left"
         {
-            float state:angular:physics:position = 3.914515
-            float state:angular:physics:velocity = -1540.4641
+            float state:angular:physics:position = 12.130088
+            float state:angular:physics:velocity = 174.11182
         }
 
         over "Knuckle__Upright__Front_Left"
         {
-            float state:angular:physics:position = -2.9598322
-            float state:angular:physics:velocity = 33.79941
+            float state:angular:physics:position = -2.9165673
+            float state:angular:physics:velocity = 2.4668818
         }
 
         over "Shock__Front_Left"
         {
-            float state:linear:physics:position = 0.010201637
-            float state:linear:physics:velocity = -0.6588754
+            float state:linear:physics:position = 0.009984816
+            float state:linear:physics:velocity = 0.0010452137
         }
 
         over "Wheel__Knuckle__Front_Right"
         {
-            float state:angular:physics:position = -2.2912893
-            float state:angular:physics:velocity = -77.59321
+            float state:angular:physics:position = -3.545116
+            float state:angular:physics:velocity = -0.72299904
         }
 
         over "Wheel__Knuckle__Front_Left"
         {
-            float state:angular:physics:position = -2.4084895
-            float state:angular:physics:velocity = -114.80488
+            float state:angular:physics:position = -5.252973
+            float state:angular:physics:velocity = 0.47108477
         }
     }
 }
@@ -7146,6 +7178,21 @@ def "leatherback_ROS_01" (
 def "leatherback_ROS" (
     active = false
 )
+{
+    def "Rigid_Bodies"
+    {
+        def "Chassis"
+        {
+            def Camera "Camera_Left" (
+                prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1"]
+            )
+            {
+            }
+        }
+    }
+}
+
+def "leatherback"
 {
     def "Rigid_Bodies"
     {

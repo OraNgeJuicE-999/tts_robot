@@ -27,9 +27,14 @@ def generate_launch_description():
 
     declare_map_yaml_file_cmd = DeclareLaunchArgument(
         'map_yaml_file',
-        default_value=os.path.expanduser('~/tts_robot/maps/office1_map.yaml'),
+        # Previous default was ~/tts_robot/maps/tester.yaml (the tester.usd
+        # SLAM map, built 2026-09-18, used while debugging DWA) -- switch
+        # back to that with map_yaml_file:=~/tts_robot/maps/tester.yaml if
+        # you need the tester environment again.
+        default_value=os.path.expanduser('~/tts_robot/maps/office01.yaml'),
         description=(
-            'Map yaml to load. Defaults to the slam_toolbox-built map; pass '
+            'Map yaml to load. Defaults to the office SLAM map (office01, '
+            'built 2026-09-11); pass '
             'map_yaml_file:=<path>/office1_ground_truth.yaml to localize '
             'against the Occupancy Map Generator ground-truth map instead.'
         ),
@@ -89,6 +94,21 @@ def generate_launch_description():
         }],
     )
 
+    # factory.usda publishes its point cloud in the lidar's own frame
+    # (leatherback_lidar); this is where that lidar sits on the leatherback
+    # chassis (Lidar_01's mount in the USD). Harmless for jetracer.usda,
+    # whose cloud is still labelled base_link.
+    lidar_tf_node = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='leatherback_lidar_tf',
+        arguments=[
+            '--x', '0.0945', '--y', '0.0340', '--z', '0.1997',
+            '--frame-id', 'base_link', '--child-frame-id', 'leatherback_lidar',
+        ],
+        parameters=[{'use_sim_time': use_sim_time}],
+    )
+
     pointcloud_to_laserscan_node = Node(
         package='pointcloud_to_laserscan',
         executable='pointcloud_to_laserscan_node',
@@ -129,6 +149,7 @@ def generate_launch_description():
         robot_state_publisher_node,
         map_server_node,
         amcl_node,
+        lidar_tf_node,
         pointcloud_to_laserscan_node,
         lifecycle_manager_node,
     ])

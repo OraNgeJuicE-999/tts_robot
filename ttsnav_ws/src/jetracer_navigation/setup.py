@@ -15,6 +15,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.py')),
         (os.path.join('share', package_name, 'config'), glob('config/*.json')),
+        (os.path.join('share', package_name, 'rviz'), glob('rviz/*.rviz')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -35,7 +36,10 @@ setup(
             'dwa_controller = jetracer_navigation.dwa_controller:main',
             'goal_bridge = jetracer_navigation.goal_bridge:main',
             'vlm_bridge = jetracer_navigation.vlm_bridge:main',
-            'set_initial_pose = jetracer_navigation.set_initial_pose:main'
+            'set_initial_pose = jetracer_navigation.set_initial_pose:main',
+            'dog_bridge_adapter = jetracer_navigation.dog_bridge_adapter:main',
+            'robot_server = jetracer_navigation.robot_server:main',
+            'location_markers = jetracer_navigation.location_markers:main'
         ],
     },
 )

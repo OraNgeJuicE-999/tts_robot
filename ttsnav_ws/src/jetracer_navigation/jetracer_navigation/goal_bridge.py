@@ -22,16 +22,35 @@ class GoalBridge(Node):
         self.location_file = self.get_parameter('location_file').value
 
         self.location_map = load_location_map(self.location_file)
+        # A locations file may also define its own courses ({"courses": {name: [stops]}}),
+        # next to the locations they use -- e.g. config/locations_factory.json.
+        file_courses = self.location_map.pop("courses", {})
 
-        # Fixed patrol route for a full-survey command. Order matters -- this
-        # is walked start to finish, one waypoint per /goal_reached signal.
-        self.course = [
-            "TOP_LEFT", "TOP_RIGHT",
-            "HALLWAY1_RIGHT", "HALLWAY1_LEFT",
-            "HALLWAY2_LEFT", "HALLWAY2_RIGHT",
-            "HALLWAY3_RIGHT", "HALLWAY3_LEFT",
-            "BOTTOM_RIGHT", "BOTTOM_LEFT",
-        ]
+        # Named patrol routes, keyed by the command_name that triggers them.
+        # Order matters within each list -- walked start to finish, one
+        # waypoint per /goal_reached signal.
+        self.courses = {
+            "full_survey": [
+                "TOP_LEFT", "BOTTOM_LEFT",
+                "HALLWAY1_BOT", "HALLWAY1_TOP",
+                "HALLWAY2_TOP", "HALLWAY2_BOT",
+                "HALLWAY3_BOT", "HALLWAY3_TOP",
+                "TOP_RIGHT", "BOTTOM_LEFT",
+            ],
+            "survey": [
+                "TOP_LEFT", "BOTTOM_LEFT",
+                "BOTTOM_RIGHT", "TOP_RIGHT",
+                "START",
+            ],
+        }
+        self.courses.update(file_courses)
+        for cname, stops in file_courses.items():
+            unknown = [s for s in stops if s not in self.location_map]
+            if unknown:
+                self.get_logger().warning(f"course {cname!r} has unknown stops: {unknown}")
+        self.get_logger().info(f"{len(self.location_map)} locations from {self.location_file}; "
+                               f"courses: {sorted(self.courses)}")
+        self.course = None        # the active route's waypoint list
         self.course_index = None  # None = not currently running a course
         self.course_started = False
 
@@ -47,21 +66,72 @@ class GoalBridge(Node):
             return
 
         command_name = command.get("command_name")
+        self.get_logger().info(f"command_callback: received command_name={command_name!r}")
 
         if command_name == "navigate":
             loc = command.get("parameters", {}).get("destination")
             if loc is None:
                 self.get_logger().warning(f"navigate command missing destination: {command}")
                 return
+            # a single goal replaces any course in progress (otherwise the
+            # course would resume at the next /goal_reached)
+            self.course_started, self.course_index = False, None
             self.publish_goal_for_location(loc)
             return
 
-        elif command_name == "survey":
-            # TODO: once validate_course() below is implemented, decide
-            # whether "survey" should gate on its result before calling
-            # start_course() at all.
-            self.start_course()
+        elif command_name == "sweep":
+            # {"command_name": "sweep", "parameters": {"rooms": ["production", "storage"]}}
+            # rooms: list or string ("production and storage", "all"); keep_order: visit as given
+            params = command.get("parameters", {})
+            stops, problem = self.build_sweep(params.get("rooms"), bool(params.get("keep_order", False)))
+            if problem:
+                self.get_logger().warning(f"sweep: {problem}")
+                return
+            self.courses["_requested_sweep"] = stops
+            self.start_course("_requested_sweep")
             return
+
+        elif command_name in self.courses:
+            # TODO: once validate_course() below is implemented, decide
+            # whether starting a course should gate on its result before
+            # calling start_course() at all.
+            self.start_course(command_name)
+            return
+
+    def build_sweep(self, rooms, keep_order=False):
+        """Join the per-room sweep courses ("sweep_<room>" in the locations
+        file) of the requested rooms into one course. Returns (stops, problem)."""
+        sweeps = {name[len("sweep_"):].upper(): stops
+                  for name, stops in self.courses.items() if name.startswith("sweep_")}
+        if not sweeps:
+            return None, "no sweep_<room> courses in the locations file"
+        if rooms is None:
+            return None, f"no rooms given; choose from {sorted(sweeps)} or 'all'"
+        if isinstance(rooms, str):
+            rooms = [r for part in rooms.replace(" and ", ",").split(",") for r in [part] if r.strip()]
+
+        def norm(r):
+            r = str(r).strip().upper().replace("-", "_").replace(" ", "_")
+            for prefix in ("SWEEP_", "THE_"):
+                r = r[len(prefix):] if r.startswith(prefix) else r
+            return r[:-5] if r.endswith("_ROOM") and r[:-5] in sweeps else r
+
+        wanted = [norm(r) for r in rooms]
+        if "ALL" in wanted:
+            if "full_survey" in self.courses:     # every room swept, then back to START
+                self.get_logger().info("sweep: all -> full_survey")
+                return list(self.courses["full_survey"]), None
+            wanted = list(sweeps)                 # survey order (the file's order)
+        unknown = [r for r in wanted if r not in sweeps]
+        if unknown:
+            return None, f"unknown room(s) {unknown}; choose from {sorted(sweeps)} or 'all'"
+        wanted = list(dict.fromkeys(wanted))      # drop repeats, keep first occurrence
+        if not keep_order:
+            order = list(sweeps)
+            wanted.sort(key=order.index)          # efficient order = the full-survey order
+        stops = [s for r in wanted for s in sweeps[r]]
+        self.get_logger().info(f"sweep: {wanted} -> {len(stops)} stops")
+        return stops, None
 
     def validate_course(self) -> bool:
         """TODO (course dry-run validation): before committing to driving
@@ -89,11 +159,15 @@ class GoalBridge(Node):
         """
         pass
 
-    def start_course(self):
-        """Begin walking self.course from the first waypoint, and (since
-        goal_reached_callback calls back into this same method) advance to
-        the next one on every later call, stopping once the last waypoint
-        has been reached rather than published."""
+    def start_course(self, name=None):
+        """Begin walking self.courses[name] from the first waypoint, and
+        (since goal_reached_callback calls back into this same method with
+        name=None) advance to the next one on every later call, stopping
+        once the last waypoint has been reached rather than published."""
+        if name is not None:
+            self.course = self.courses[name]
+            self.course_index = None  # (re)start this route from the top, even mid-course
+
         if self.course_index is None:
             self.course_index = 0
             self.course_started = True
@@ -137,6 +211,7 @@ class GoalBridge(Node):
         pub.pose.orientation.w = qw
 
         self.goal_pub.publish(pub)
+        self.get_logger().info(f"publish_goal_for_location: {name} -> ({x:.2f}, {y:.2f}, yaw={yaw:.2f})")
 
 
 def main(args=None):

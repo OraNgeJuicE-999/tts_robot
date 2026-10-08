@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robot-client"
+version = "0.1.0"
+description = "Client for the leatherback robot server: send commands, get camera frames, reset the simulator."
+requires-python = ">=3.9"
+dependencies = ["httpx>=0.24"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+robot-client = "robot_client.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
