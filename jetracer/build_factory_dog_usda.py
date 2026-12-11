@@ -44,6 +44,8 @@ SPAWN = (0.0, 3.0, 0.65)          # same x, y and heading as the car (map frame 
 SPAWN_YAW_QUAT = (0.7071067811865476, 0.0, 0.0, 0.7071067811865475)   # w, x, y, z: +90 deg
 LIDAR_MOUNT = (0.20, 0.0, 0.14)   # on top of the body (body frame, metres) -> ~0.65 m above the floor
 CAMERA_MOUNT = (0.45, 0.0, 0.05)  # front of the body, looking forward
+CHASE_MOUNT = (-2.2, 0.0, 1.0)    # behind and above the body, like the car's Camera_Chase
+CHASE_PITCH_DEG = 20.0            # looking down at the dog
 
 # --- layer: sublayer the factory, keep the car file's units and render settings -----------
 base = Sdf.Layer.FindOrOpen(os.path.join(HERE, "factory.usda"))
@@ -111,6 +113,19 @@ cx = UsdGeom.Xformable(cam.GetPrim())
 cx.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(*CAMERA_MOUNT))
 cx.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Quatd(0.5, 0.5, -0.5, -0.5))
 
+# chase camera (display only, /chase_rgb for the inspection UI -- the car's Camera_Chase is
+# switched off with the car): same optics, behind the body, pitched down
+chase = UsdGeom.Camera.Define(stage, "/Spot/body/Camera_Chase")
+chase.CreateFocalLengthAttr(18.14756202697754)
+chase.CreateHorizontalApertureAttr(20.954999923706055)
+chase.CreateVerticalApertureAttr(15.290800094604492)
+chase.CreateClippingRangeAttr(Gf.Vec2f(0.01, 10000000.0))
+chx = UsdGeom.Xformable(chase.GetPrim())
+chx.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(*CHASE_MOUNT))
+# look along +X (as the front camera), then pitch down about the body's Y axis
+chase_rot = Gf.Rotation(Gf.Quatd(0.5, 0.5, -0.5, -0.5)) * Gf.Rotation(Gf.Vec3d(0, 1, 0), CHASE_PITCH_DEG)
+chx.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(chase_rot.GetQuat())
+
 # --- ROS graphs -----------------------------------------------------------------------------
 SIM = og.GraphPipelineStage.GRAPH_PIPELINE_STAGE_SIMULATION
 keys = og.Controller.Keys
@@ -130,7 +145,9 @@ graph("/Spot_ROS/Sensors",
        ("publish_cloud", "isaacsim.ros2.bridge.ROS2PublishPointCloud"),
        ("camera_render", "isaacsim.core.nodes.IsaacCreateRenderProduct"),
        ("camera_rgb", "isaacsim.ros2.bridge.ROS2CameraHelper"),
-       ("camera_depth", "isaacsim.ros2.bridge.ROS2CameraHelper")],
+       ("camera_depth", "isaacsim.ros2.bridge.ROS2CameraHelper"),
+       ("chase_render", "isaacsim.core.nodes.IsaacCreateRenderProduct"),
+       ("chase_rgb", "isaacsim.ros2.bridge.ROS2CameraHelper")],
       [("read_lidar.inputs:lidarPrim", [Sdf.Path("/Spot/body/Lidar")]),
        ("publish_cloud.inputs:topicName", "point_cloud"),
        ("publish_cloud.inputs:frameId", "dog_lidar"),
@@ -138,7 +155,12 @@ graph("/Spot_ROS/Sensors",
        ("camera_rgb.inputs:topicName", "rgb"), ("camera_rgb.inputs:type", "rgb"),
        ("camera_rgb.inputs:frameId", "dog_camera"),
        ("camera_depth.inputs:topicName", "depth"), ("camera_depth.inputs:type", "depth"),
-       ("camera_depth.inputs:frameId", "dog_camera")],
+       ("camera_depth.inputs:frameId", "dog_camera"),
+       # same as the car's chase camera: 640x360, every 2nd frame
+       ("chase_render.inputs:cameraPrim", [Sdf.Path("/Spot/body/Camera_Chase")]),
+       ("chase_render.inputs:width", 640), ("chase_render.inputs:height", 360),
+       ("chase_rgb.inputs:topicName", "chase_rgb"), ("chase_rgb.inputs:type", "rgb"),
+       ("chase_rgb.inputs:frameId", "dog_chase_camera"), ("chase_rgb.inputs:frameSkipCount", 1)],
       [("tick.outputs:tick", "read_lidar.inputs:execIn"),
        ("read_lidar.outputs:execOut", "publish_cloud.inputs:execIn"),
        ("read_lidar.outputs:data", "publish_cloud.inputs:data"),
@@ -150,7 +172,21 @@ graph("/Spot_ROS/Sensors",
        ("context.outputs:context", "camera_rgb.inputs:context"),
        ("camera_render.outputs:execOut", "camera_depth.inputs:execIn"),
        ("camera_render.outputs:renderProductPath", "camera_depth.inputs:renderProductPath"),
-       ("context.outputs:context", "camera_depth.inputs:context")])
+       ("context.outputs:context", "camera_depth.inputs:context"),
+       ("tick.outputs:tick", "chase_render.inputs:execIn"),
+       ("chase_render.outputs:execOut", "chase_rgb.inputs:execIn"),
+       ("chase_render.outputs:renderProductPath", "chase_rgb.inputs:renderProductPath"),
+       ("context.outputs:context", "chase_rgb.inputs:context")])
+
+# bird's-eye camera (from factory.usda): its ScriptNode follows the car's chassis, which is
+# inactive here -> PhysX logged an error every tick and the camera never moved. Override the
+# script to follow Spot's body instead (same script otherwise).
+FOLLOW = "/BirdsEye_Graph/follow_car"
+car_script = base.GetAttributeAtPath(FOLLOW + ".inputs:script").default
+CAR_LINE = 'CAR = "/leatherback_ROS_01/Rigid_Bodies/Chassis"'
+assert car_script and CAR_LINE in car_script, "factory.usda bird's-eye script changed -- update this block"
+stage.GetPrimAtPath(FOLLOW).GetAttribute("inputs:script").Set(
+    car_script.replace(CAR_LINE, 'CAR = "/Spot/body"   # dog scene: follow the dog'))
 
 graph("/Spot_ROS/Odometry",
       [("tick", "omni.graph.action.OnPlaybackTick"),
@@ -226,16 +262,26 @@ if root.GetPrimAtPath("/Render"):            # viewport state of this headless r
     edit.Add("/Render", Sdf.Path.emptyPath)
     root.Apply(edit)
 # factory.usda's saved viewport + Replicator render products point at the car's cameras;
-# with the car inactive Isaac crashes trying to recreate them -> retarget them
+# with the car inactive Isaac crashes trying to recreate them -> retarget EVERY one that
+# points into the car (factory.usda gains more of these as cameras are added): the viewport
+# to the perspective camera, the rest (whose post-process graphs crash if switched off) to
+# the dog's front camera.
 HYDRA = "/Render/OmniverseKit/HydraTextures"
-vp = Sdf.CreatePrimInLayer(root, HYDRA + "/omni_kit_widget_viewport_ViewportTexture_0")
-vp.specifier = Sdf.SpecifierOver
-rel = Sdf.RelationshipSpec(vp, "camera", custom=False)
-rel.targetPathList.explicitItems = [Sdf.Path("/OmniverseKit_Persp")]
-rp = Sdf.CreatePrimInLayer(root, HYDRA + "/Replicator")   # the car camera's saved render product:
-rp.specifier = Sdf.SpecifierOver                          # its post-process graph crashes if it is
-rel = Sdf.RelationshipSpec(rp, "camera", custom=False)    # switched off, so aim it at the dog camera
-rel.targetPathList.explicitItems = [Sdf.Path("/Spot/body/Camera")]
+CAR_PREFIX = "/leatherback_ROS_01/"
+retargeted = []
+base_hydra = base.GetPrimAtPath(HYDRA)
+for child in (base_hydra.nameChildren if base_hydra else []):
+    cam_rel = child.relationships.get("camera")
+    targets = list(cam_rel.targetPathList.GetAddedOrExplicitItems()) if cam_rel else []
+    if not any(str(t).startswith(CAR_PREFIX) for t in targets):
+        continue
+    new_cam = "/OmniverseKit_Persp" if "Viewport" in child.name else "/Spot/body/Camera"
+    spec = Sdf.CreatePrimInLayer(root, HYDRA + "/" + child.name)
+    spec.specifier = Sdf.SpecifierOver
+    rel = Sdf.RelationshipSpec(spec, "camera", custom=False)
+    rel.targetPathList.explicitItems = [Sdf.Path(new_cam)]
+    retargeted.append(f"{child.name} -> {new_cam}")
+print("retargeted render products:", retargeted, file=sys.stderr, flush=True)
 for path in ("/Render", "/Render/OmniverseKit", HYDRA):
     root.GetPrimAtPath(path).specifier = Sdf.SpecifierOver
 root.Save()

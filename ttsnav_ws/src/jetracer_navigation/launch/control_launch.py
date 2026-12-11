@@ -1,12 +1,12 @@
 """Launches the app-layer nodes together: a_star_planner, dwa_controller,
 goal_bridge, vlm_bridge, and location_markers (named places + courses shown
 in RViz). Kept separate from bringup_launch.py (which covers the
-rarely-restarted infrastructure: robot_state_publisher, map_server, amcl,
+rarely-restarted infrastructure: map_server, amcl,
 pointcloud_to_laserscan) so this whole group can be killed/relaunched on its
 own while iterating, without tearing down localization.
 
 location_file:=... picks the named locations (and courses) for the scene --
-config/locations.json (office, default) or config/locations_factory.json.
+config/locations_factory.json (factory, default).
 It must match the map being used.
 """
 
@@ -23,7 +23,7 @@ def generate_launch_description():
     location_file = LaunchConfiguration('location_file')
     declare_location_file = DeclareLaunchArgument(
         'location_file',
-        default_value=os.path.join(get_package_share_directory('jetracer_navigation'), 'config', 'locations.json'),
+        default_value=os.path.join(get_package_share_directory('jetracer_navigation'), 'config', 'locations_factory.json'),
         description='Named locations (+ optional courses) for goal_bridge; must match the map',
     )
 

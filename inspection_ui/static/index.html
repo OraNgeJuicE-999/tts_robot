@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Inspection</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2a313b;
+    --text: #e6e9ee; --muted: #8b95a3; --accent: #4f9cff; --ok: #3ccf91; --warn: #f2b84b; --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); text-transform: uppercase; letter-spacing: .5px; }
+  .pill.inspecting, .pill.parsing { color: var(--accent); border-color: var(--accent); }
+  .pill.returning { color: var(--warn); border-color: var(--warn); }
+  .pill.done { color: var(--ok); border-color: var(--ok); }
+  .pill.error, .pill.stopped { color: var(--bad); border-color: var(--bad); }
+  .where { color: var(--muted); }
+  .where b { color: var(--text); font-weight: 600; }
+  .spacer { flex: 1; }
+  .autorec { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 13px; cursor: pointer; }
+  .autorec input { width: auto; margin: 0; accent-color: var(--bad); }
+  .rec-btn { font-variant-numeric: tabular-nums; }
+  .rec-btn.on { background: rgba(255,107,107,.15); color: var(--bad); border-color: var(--bad); }
+  .rec-btn.on::first-letter { animation: blink 1.2s infinite; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.danger { background: var(--bad); color: #fff; }
+  button.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  main { display: grid; grid-template-columns: 300px minmax(0, 1fr) 380px; gap: 14px; padding: 14px; }
+  @media (max-width: 1250px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .card-head h2 { margin: 0; }
+  button.small { padding: 3px 10px; font-size: 12px; }
+  .hidden-note { display: none; color: var(--muted); font-size: 13px; }
+  body.vlm-hidden #vlmCard .stats, body.vlm-hidden #vlmCard #analysis, body.vlm-hidden #summaryCard { display: none !important; }
+  body.vlm-hidden #vlmCard .hidden-note { display: block; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 10px; font-weight: 650; }
+  label { display: block; margin: 8px 0 4px; color: var(--muted); font-size: 13px; }
+  input { width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+  .tabs { display: flex; gap: 4px; background: var(--panel2); padding: 3px; border-radius: 9px; border: 1px solid var(--line); margin-bottom: 4px; }
+  .tab { flex: 1; padding: 6px 8px; font-size: 12.5px; background: transparent; color: var(--muted); border-radius: 7px; }
+  .tab.on { background: var(--accent); color: #fff; }
+  textarea { width: 100%; font: inherit; font-size: 15px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); resize: vertical; min-height: 76px; }
+  textarea:disabled { opacity: .75; }
+  select { width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; }
+  select:disabled { opacity: .6; cursor: default; }
+  select.good { border-color: var(--ok); }
+  input.bad { border-color: var(--bad); }
+  input.good { border-color: var(--ok); }
+  .row { display: flex; gap: 8px; align-items: end; }
+  .row > * { flex: 1; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .route { list-style: none; padding: 0; margin: 0; }
+  .route li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .route li:last-child { border: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+  .route li.current .dot { background: var(--accent); box-shadow: 0 0 0 4px rgba(79,156,255,.2); }
+  .route li.done .dot { background: var(--ok); }
+  .route .sub { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .bar { height: 4px; background: var(--panel2); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
+  .stage { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; display: grid; place-items: center; }
+  .stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .stage .empty { color: var(--muted); }
+  .stage .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; background: linear-gradient(transparent, rgba(0,0,0,.8)); font-size: 13px; }
+  .stage .tag { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+  .pair .card { margin-bottom: 0; }
+  .stage img[hidden] { display: none; }
+  .stage .rec { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; color: #fff; }
+  .stage .rec::before { content: "●"; color: var(--bad); margin-right: 5px; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(79,156,255,.55); } 100% { box-shadow: 0 0 0 9px rgba(79,156,255,0); } }
+  /* progress */
+  .now { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 12px; }
+  .now .ind { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--muted); }
+  .now b { display: block; font-size: 15px; }
+  .now small { color: var(--muted); font-size: 12px; }
+  .now.sweep { border-color: var(--accent); } .now.sweep .ind { background: var(--accent); animation: pulse 1.2s infinite; }
+  .now.travel .ind, .now.plan .ind { background: var(--accent); }
+  .now.wait { border-color: var(--warn); } .now.wait .ind { background: var(--warn); animation: blink 1.4s infinite; }
+  .now.ret { border-color: var(--warn); } .now.ret .ind { background: var(--warn); animation: pulse 1.2s infinite; }
+  .now.fin { border-color: var(--ok); } .now.fin .ind { background: var(--ok); }
+  .now.bad { border-color: var(--bad); } .now.bad .ind { background: var(--bad); }
+  .overall { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .route li { flex-wrap: wrap; }
+  .route li .name { font-weight: 600; }
+  .route li .chip { margin-left: auto; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--panel2); color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .route li.current .chip { background: rgba(79,156,255,.15); color: var(--accent); }
+  .route li.waiting-vlm .chip, .route li.returning .chip { background: rgba(242,184,75,.15); color: var(--warn); }
+  .route li.done .chip { background: rgba(60,207,145,.15); color: var(--ok); }
+  .route li.current .dot { animation: pulse 1.2s infinite; }
+  .route li .bar { flex-basis: 100%; margin: 6px 0 0 18px; }
+  /* factory map */
+  .fmap { width: 100%; display: block; cursor: zoom-in; background: var(--panel2); border-radius: 8px; }
+  .fmap .hall { fill: #262c35; }
+  .fmap .room { fill: #20262e; stroke: #3a434f; stroke-width: .5; }
+  .fmap .room.queued { fill: #232a33; stroke: var(--muted); stroke-width: .7; stroke-dasharray: 2 1.4; }
+  .fmap .room.current { fill: rgba(79,156,255,.22); stroke: var(--accent); stroke-width: 1; }
+  .fmap .room.done { fill: rgba(60,207,145,.18); stroke: var(--ok); stroke-width: .8; }
+  .fmap text { fill: var(--muted); font-size: 3px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+  .fmap text.on { fill: var(--text); }
+  .fmap .trail { fill: none; stroke: var(--accent); stroke-width: .8; stroke-opacity: .55; stroke-linejoin: round; stroke-linecap: round; }
+  .fmap .target { fill: none; stroke: var(--warn); stroke-width: .9; }
+  .fmap .start { fill: none; stroke: var(--text); stroke-width: .6; stroke-opacity: .7; }
+  .fmap .car { fill: #fff; stroke: var(--accent); stroke-width: .8; stroke-linejoin: round; }
+  .fmap .car-halo { fill: rgba(79,156,255,.25); }
+  .map-key { display: flex; gap: 12px; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+  .map-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .k-cur { background: rgba(79,156,255,.35); border: 1px solid var(--accent); }
+  .k-queued { border: 1px dashed var(--muted); }
+  .k-done { background: rgba(60,207,145,.3); border: 1px solid var(--ok); }
+  .k-start { border: 1px solid var(--text); border-radius: 50% !important; }
+  #mapOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
+  #mapOverlay[hidden] { display: none; }
+  #mapOverlay .fmap { width: min(1100px, 92vw, calc(88vh * var(--map-aspect, 1.2))); cursor: zoom-out; }
+  .strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 2px; }
+  .thumb { flex: none; width: 128px; cursor: pointer; border-radius: 8px; overflow: hidden; border: 2px solid transparent; background: var(--panel2); }
+  .thumb.sel { border-color: var(--accent); }
+  .thumb img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; }
+  .thumb div { padding: 4px 6px; font-size: 11px; display: flex; justify-content: space-between; color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; }
+  .b-PENDING { background: rgba(79,156,255,.15); color: var(--accent); }
+  .b-COMPLETED, .b-OK, .b-PASS, .b-NORMAL { background: rgba(60,207,145,.15); color: var(--ok); }
+  .b-UNCERTAIN, .b-WARNING { background: rgba(242,184,75,.15); color: var(--warn); }
+  .b-FAILED, .b-ANOMALY, .b-ALERT, .b-FAIL, .b-ABNORMAL { background: rgba(255,107,107,.15); color: var(--bad); }
+  .desc { font-size: 14px; margin: 10px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .yes { color: var(--bad); font-weight: 700; }
+  .no { color: var(--ok); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--panel2); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 11.5px; }
+  pre { white-space: pre-wrap; word-break: break-word; margin: 0; font-size: 12px; color: var(--muted); max-height: 240px; overflow: auto; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; font-weight: 650; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Factory Inspection · VLM</h1>
+  <span id="stage" class="pill">idle</span>
+  <span class="where" id="where">—</span>
+  <span class="spacer"></span>
+  <label class="autorec" title="Start recording when you click into the command box; stop a few seconds after the run ends"><input type="checkbox" id="autoRec"> Auto-record</label>
+  <button class="ghost rec-btn" id="recBtn">● Record</button>
+  <button class="danger" id="stopBtn">Stop</button>
+</header>
+
+<main>
+  <!-- left: progress + setup -->
+  <section>
+    <div class="card">
+      <h2>Progress</h2>
+      <div class="now" id="now"><span class="ind"></span><div><b id="nowText">Waiting for a command</b><small id="nowSub"></small></div></div>
+      <div class="overall"><span id="overallText"></span><span id="overallPct"></span></div>
+      <div class="bar" style="margin-bottom:10px"><div id="overallBar" style="width:0"></div></div>
+      <ul class="route" id="route"><li><span class="dot"></span>No inspection yet</li></ul>
+      <div class="hint" id="stopInfo"></div>
+      <div class="err" id="skipped"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Factory map</h2><span class="hint" style="margin:0">click to enlarge</span></div>
+      <svg id="mapSvg" class="fmap" role="img" aria-label="Factory map with the car's position"></svg>
+      <div class="map-key">
+        <span><i class="k-cur"></i>current</span><span><i class="k-queued"></i>to do</span><span><i class="k-done"></i>done</span><span><i class="k-start"></i>start</span>
+      </div>
+    </div>
+    <div class="card" id="setup">
+      <h2>New inspection</h2>
+      <div class="tabs">
+        <button class="tab" data-mode="text">Type a command</button>
+        <button class="tab" data-mode="pick">Pick rooms (test)</button>
+      </div>
+      <div id="textMode">
+        <label for="cmdText">What should the robot do?</label>
+        <textarea id="cmdText" rows="3" placeholder="e.g. Please survey/inspect..."></textarea>
+        <button class="primary" id="sendBtn" style="width:100%;margin-top:10px" disabled>Send command</button>
+        <div class="hint">Sent unchanged to the server's language model, as a speech transcript would be; it decides which rooms to inspect.</div>
+      </div>
+      <div id="pickMode" hidden>
+        <label for="count">How many rooms need inspecting?</label>
+        <div class="row">
+          <input id="count" type="number" min="1" max="12" value="2">
+          <button class="ghost" id="countBtn" style="flex:none">Next</button>
+        </div>
+        <div id="picks"></div>
+        <button class="primary" id="startBtn" style="width:100%;margin-top:12px" disabled>Start inspection</button>
+      </div>
+      <div class="hint">Rooms are visited in this order; each gets a full sweep, then the car returns to START.</div>
+      <div class="err" id="err"></div>
+    </div>
+
+    <div class="card">
+      <h2>Command</h2>
+      <div class="kv">
+        <span>Sent</span><span class="mono" id="transcript">—</span>
+        <span>Parsed</span><span class="mono" id="parsed">—</span>
+        <span>Parse time</span><span id="parseTime">—</span>
+        <span>Targets</span><span id="targets">—</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- middle: live camera + VLM input, same size -->
+  <section>
+    <div class="pair">
+      <div class="card">
+        <h2>Live camera</h2>
+        <div class="stage">
+          <img id="liveImg" alt="">
+          <span class="rec">LIVE</span>
+          <div class="cap" id="liveCap">—</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>VLM input — frame sent for analysis</h2>
+        <div class="stage" id="stage2">
+          <span class="empty" id="noFrame">Frames appear here once the car is inside a room being inspected</span>
+          <img id="bigImg" alt="" hidden>
+          <span class="tag" id="bigTag" hidden></span>
+          <div class="cap" id="bigCap" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div class="pair" style="margin-top:14px">
+      <div class="card">
+        <h2>Chase camera</h2>
+        <div class="stage">
+          <span class="empty" id="noChase">Waiting for the chase camera (/chase_rgb)…</span>
+          <img id="chaseImg" alt="" hidden>
+          <span class="rec">LIVE</span>
+          <div class="cap">Third-person view · not sent to the VLM</div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Bird's-eye view</h2>
+        <div class="stage">
+          <span class="empty" id="noBird">Waiting for the bird's-eye camera (/birdseye_rgb)…</span>
+          <img id="birdImg" alt="" hidden>
+          <span class="rec">LIVE</span>
+          <div class="cap">15 m above the car · not sent to the VLM</div>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>Frames sent to the VLM</h2>
+      <div class="strip" id="strip"></div>
+    </div>
+  </section>
+
+  <!-- right: VLM output -->
+  <section>
+    <div class="card" id="vlmCard">
+      <div class="card-head"><h2>VLM output</h2><button class="ghost small" id="vlmToggle">Hide</button></div>
+      <div class="hidden-note">VLM result hidden</div>
+      <div class="stats">
+        <div class="stat"><b id="sFrames">0</b><span>frames analysed</span></div>
+        <div class="stat"><b id="sAvg">—</b><span>avg reply (s)</span></div>
+        <div class="stat"><b id="sLast">—</b><span>last reply (s)</span></div>
+      </div>
+      <div id="analysis" style="margin-top:12px"><span class="hint">Select a frame, or wait for the first reply.</span></div>
+    </div>
+    <div class="card" id="summaryCard" hidden>
+      <h2>Inspection summary</h2>
+      <div id="summary"></div>
+    </div>
+    <div class="card">
+      <details><summary>Event log</summary><pre id="log"></pre></details>
+    </div>
+  </section>
+</main>
+<div id="mapOverlay" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let rooms = [], selected = null, follow = true, last = null;
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+const norm = s => s.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+const pretty = id => id ? id.toLowerCase().replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : "";
+
+function buildPicks() {
+  const n = Math.max(1, Math.min(12, parseInt($("count").value) || 1));
+  const box = $("picks"); box.innerHTML = "";
+  for (let i = 0; i < n; i++) {
+    box.insertAdjacentHTML("beforeend",
+      `<label>Room ${i + 1}</label><select class="pick"><option value="">Choose a room…</option>` +
+      rooms.map(r => `<option value="${r}">${pretty(r)}</option>`).join("") + `</select>`);
+  }
+  box.querySelectorAll(".pick").forEach(el => el.addEventListener("change", validate));
+  validate();
+}
+
+function validate() {
+  const vals = [...document.querySelectorAll(".pick")].map(el => norm(el.value));
+  document.querySelectorAll(".pick").forEach((el, i) => {      // each room only once
+    [...el.options].forEach(o => { o.disabled = o.value !== "" && vals.includes(o.value) && vals[i] !== o.value; });
+  });
+  let ok = vals.length > 0;
+  document.querySelectorAll(".pick").forEach((el, i) => {
+    const v = vals[i];
+    const good = rooms.includes(v) && vals.indexOf(v) === i;
+    el.classList.toggle("good", good);
+    el.classList.toggle("bad", v !== "" && !good);
+    ok = ok && good;
+  });
+  $("startBtn").disabled = !ok || (last && ["parsing", "inspecting", "returning"].includes(last.stage));
+  return vals;
+}
+
+let mode = "text";
+try { mode = localStorage.getItem("inspectMode") || "text"; } catch (e) {}
+function setMode(m) {
+  mode = m;
+  try { localStorage.setItem("inspectMode", m); } catch (e) {}
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.mode === m));
+  $("textMode").hidden = m !== "text"; $("pickMode").hidden = m !== "pick";
+  $("err").textContent = "";
+}
+function textReady() {
+  const busy = last && ["parsing", "inspecting", "returning"].includes(last.stage);
+  $("sendBtn").disabled = busy || !$("cmdText").value.trim();
+}
+async function sendText() {
+  const text = $("cmdText").value.trim();
+  if (!text) return;
+  $("err").textContent = "";
+  $("sendBtn").disabled = true;
+  $("sendBtn").textContent = "Language model is reading the command…";
+  const r = await fetch("/api/start", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})});
+  $("sendBtn").textContent = "Send command";
+  if (!r.ok) {
+    let d = await r.text(); try { d = JSON.parse(d).detail; } catch (e) {}
+    $("err").textContent = d;
+  }
+  selected = null; follow = true;
+  refresh();
+}
+
+// screen recording (recorder.py on the server: ffmpeg grabs this window)
+let rec = {recording: false};
+let autoRec = true;
+try { autoRec = localStorage.getItem("autoRec") !== "0"; } catch (e) {}
+async function recCall(path, body) {
+  try {
+    const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+    rec = await r.json(); renderRec();
+  } catch (e) {}
+}
+function renderRec() {
+  const b = $("recBtn");
+  b.classList.toggle("on", !!rec.recording);
+  const t = rec.seconds || 0;
+  b.textContent = rec.recording ? `● REC ${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}` : "● Record";
+  b.title = rec.recording ? `Recording ${rec.region || ""} -> ${rec.file || ""} (click to stop)` :
+    (rec.error ? rec.error : rec.last_file ? `Last video: ${rec.last_file}` : "Record this window to ~/tts_robot/recordings");
+}
+async function pollRec() {
+  try { rec = await (await fetch("/api/record")).json(); renderRec(); } catch (e) {}
+}
+function autoArm() {      // auto-record: start as soon as the operator begins a command
+  const busy = last && ["parsing", "inspecting", "returning"].includes(last.stage);
+  if (autoRec && !rec.recording && !busy) recCall("/api/record/start", {auto: true});
+}
+
+async function start() {
+  const vals = validate();
+  $("err").textContent = "";
+  $("startBtn").disabled = true;
+  const r = await fetch("/api/start", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rooms: vals})});
+  if (!r.ok) {
+    let d = await r.text(); try { d = JSON.parse(d).detail; } catch (e) {}
+    $("err").textContent = d;
+  }
+  selected = null; follow = true;
+  refresh();
+}
+
+function renderAnalysis(f) {
+  if (!f) return;
+  const res = f.result || {};
+  const a = res.analysis || {};
+  const findings = a.findings || [];
+  let html = `<div><span class="badge b-${esc(f.status)}">${esc(f.status)}</span>
+    ${a.status ? `<span class="badge b-${esc(a.status)}">${esc(a.status)}</span>` : ""}
+    <span class="hint" style="margin-left:6px">${esc(pretty(f.room))} · ${esc(f.sent_at.slice(11, 19))}
+    ${f.seconds != null ? ` · reply in <b>${f.seconds.toFixed(2)} s</b>` : " · waiting…"}</span></div>`;
+  if (a.scene_description) html += `<p class="desc">${esc(a.scene_description)}</p>`;
+  if (findings.length) {
+    html += `<table><tr><th>Target</th><th>Detected</th><th>Conf.</th><th>Evidence</th></tr>` +
+      findings.map(x => `<tr><td>${esc(x.target)}</td><td class="${x.detected ? "yes" : "no"}">${x.detected ? "YES" : "no"}</td>
+        <td>${x.confidence != null ? Math.round(x.confidence * 100) + "%" : ""}</td><td>${esc(x.evidence)}</td></tr>`).join("") + `</table>`;
+  }
+  if (res.error || (f.status === "FAILED")) html += `<div class="err">${esc(JSON.stringify(res.error || res))}</div>`;
+  if (f.status === "PENDING") html += `<p class="hint">Analysing…</p>`;
+  $("analysis").innerHTML = html;
+}
+
+function showFrame(f) {
+  $("noFrame").hidden = true;
+  $("bigImg").hidden = false; $("bigCap").hidden = false;     // the location banner is burned into the frame
+  const src = `/api/frame/${f.capture_id}.jpg`;
+  if ($("bigImg").getAttribute("src") !== src) $("bigImg").src = src;
+  $("bigTag").textContent = `Sent to VLM · ${pretty(f.room)}`;
+  $("bigCap").textContent = `Sent to VLM · ${f.sent_at.slice(11, 19)} · location "${f.location || "?"}" · ${f.status}${f.seconds != null ? " · " + f.seconds.toFixed(2) + " s" : ""}`;
+  renderAnalysis(f);
+  document.querySelectorAll(".thumb").forEach(t => t.classList.toggle("sel", t.dataset.id === f.capture_id));
+}
+
+// sweep points of a room are named <ROOM>_SWnn (or the room pin itself); other stops are transit
+const isSweep = (stop, room) => stop === room || stop.startsWith(room + "_SW");
+
+function setNow(cls, text, sub) {
+  $("now").className = "now " + cls;
+  $("nowText").textContent = text;
+  $("nowSub").textContent = sub || "";
+}
+
+function renderProgress(s) {
+  const running = ["parsing", "inspecting", "returning"].includes(s.stage);
+  const finished = s.stage === "done";
+  const order = [...s.picked, "START"];
+  const curIdx = s.room ? order.indexOf(s.room) : -1;
+  const st = s.stops[s.stop_index];
+  const pending = s.dog?.pending_images || 0;
+
+  // current room's sweep counter
+  const sweepStops = s.room && s.room !== "START" ? s.stops.filter(x => isSweep(x, s.room)) : [];
+  const sweptN = s.stops.slice(0, s.stop_index).filter(x => isSweep(x, s.room)).length;
+  const inSweep = st && s.room && isSweep(st, s.room);
+  const roomDone = s.room && s.room !== "START" && s.stops.length && s.stop_index >= s.stops.length;
+
+  // big indicator
+  const R = pretty(s.room);
+  if (s.stage === "parsing") setNow("plan", "Reading the command…", "The language model is working out which rooms to inspect");
+  else if (s.stage === "error" && !s.picked.length) setNow("bad", "Command not understood", s.error || "");
+  else if (s.stage === "idle" || !s.picked.length) setNow("", "Waiting for a command", mode === "text" ? "Type a command below and press Send" : "Pick the rooms below and press Start");
+  else if (s.stage === "inspecting" && !s.room) setNow("wait", "Waiting", "Waiting for dog-client to hand out the first room");
+  else if (s.stage === "inspecting" && roomDone) setNow("wait", `${R}: sweep finished`, pending ? `Waiting for ${pending} VLM repl${pending === 1 ? "y" : "ies"} before the next room` : "Waiting for the next room");
+  else if (s.stage === "inspecting" && s.planning) setNow("plan", `Planning route${inSweep ? "" : " to " + R}…`, `next stop ${st}`);
+  else if (s.stage === "inspecting" && inSweep) setNow("sweep", `Sweeping ${R}`, `sweep point ${sweptN + 1} of ${sweepStops.length}`);
+  else if (s.stage === "inspecting") setNow("travel", `Travelling to ${R}`, st ? `via ${pretty(st)}` : "");
+  else if (s.stage === "returning") setNow("ret", "Returning to START", s.planning ? "planning route…" : (st ? `stop ${s.stop_index + 1} of ${s.stops.length}` : ""));
+  else if (finished) setNow("fin", "Finished", `All ${s.picked.length} room${s.picked.length === 1 ? "" : "s"} swept · car back at START`);
+  else if (s.stage === "stopped") setNow("bad", "Stopped", "The run was stopped");
+  else if (s.stage === "error") setNow("bad", "Error", s.error || "");
+
+  // overall: rooms finished out of picked
+  const nRooms = s.picked.length;
+  let roomsDone = 0;
+  if (finished || s.stage === "returning") roomsDone = nRooms;
+  else if (curIdx >= 0) roomsDone = curIdx + (roomDone ? 1 : 0);
+  // each room is one segment, the drive back to START the last one
+  const partial = s.stage === "inspecting" && curIdx >= 0 && !roomDone && sweepStops.length ? sweptN / sweepStops.length : 0;
+  const pct = !nRooms ? 0 : finished ? 100 : Math.round(100 * (roomsDone + partial) / (nRooms + 1));
+  $("overallText").textContent = nRooms ? `${roomsDone} of ${nRooms} room${nRooms === 1 ? "" : "s"} swept` : "";
+  $("overallPct").textContent = nRooms ? `${pct}%` : "";
+  $("overallBar").style.width = `${pct}%`;
+  $("overallBar").style.background = finished ? "var(--ok)" : "";
+
+  // per-room list
+  if (s.picked.length) {
+    $("route").innerHTML = order.map((r, i) => {
+      let cls = "", chip = "waiting", bar = "";
+      if (finished || i < curIdx) { cls = "done"; chip = r === "START" ? "arrived" : "finished"; }
+      else if (i === curIdx && r === "START") { cls = "returning"; chip = "returning"; }
+      else if (i === curIdx && roomDone) { cls = "current waiting-vlm"; chip = "waiting for VLM"; }
+      else if (i === curIdx) {
+        cls = "current";
+        chip = s.planning ? "planning" : inSweep ? `sweeping ${sweptN + 1}/${sweepStops.length}` : "travelling";
+        bar = `<div class="bar"><div style="width:${sweepStops.length ? 100 * sweptN / sweepStops.length : 0}%"></div></div>`;
+      }
+      if (!running && !finished && cls !== "done") { cls = ""; chip = i === curIdx ? s.stage : "—"; }
+      return `<li class="${cls}"><span class="dot"></span><span class="name">${esc(pretty(r))}</span><span class="chip">${esc(chip)}</span>${bar}</li>`;
+    }).join("");
+    $("stopInfo").textContent = st && running ? (s.planning ? `Planning route to ${st}…` : `Driving to ${st}`) : (finished ? "Inspection complete" : "");
+  }
+  $("skipped").textContent = s.skipped.length ? "Skipped (unreachable): " + s.skipped.join(", ") : "";
+}
+
+function render(s) {
+  last = s;
+  if (!rooms.length) {
+    rooms = s.rooms;
+    buildPicks();
+  }
+  $("stage").textContent = s.stage;
+  $("stage").className = "pill " + s.stage;
+  $("where").innerHTML = s.where ? `Robot: <b>${esc(s.where.name)}</b> · map (${s.where.x}, ${s.where.y})` : "Robot: no pose";
+  const running = ["parsing", "inspecting", "returning"].includes(s.stage);
+  const inputs = [...document.querySelectorAll(".pick")];
+  if (running && s.picked.length) {          // show what is being inspected while it runs
+    if (inputs.length !== s.picked.length) { $("count").value = s.picked.length; buildPicks(); }
+    document.querySelectorAll(".pick").forEach((el, i) => { el.value = s.picked[i].toLowerCase().replace(/_/g, " "); });
+  }
+  document.querySelectorAll(".pick, #count, #countBtn, #cmdText, .tab").forEach(el => el.disabled = running);
+  if (running && s.transcript && document.activeElement !== $("cmdText") && mode === "text") $("cmdText").value = s.transcript;
+  textReady();
+  validate();
+  if (s.error) $("err").textContent = s.error;
+
+  $("transcript").textContent = s.transcript ? `"${s.transcript}"` : "—";
+  const p = s.parsed || {};
+  const dests = p.action?.parameters?.destinations;
+  $("parsed").textContent = dests ? dests.join(" → ") : (p.status || "—");
+  $("parseTime").textContent = p.seconds != null ? `${p.seconds} s (${p.action?.parameters?.parser_model || "server"})` : "—";
+  $("targets").textContent = (p.action?.parameters?.inspection_targets || []).join(", ") || "—";
+
+  renderProgress(s);
+  renderMap(s);
+  $("liveCap").textContent = s.where ? `${s.where.name} · map (${s.where.x}, ${s.where.y})` : "no pose";
+
+  // frames
+  const frames = s.frames;
+  const strip = $("strip");
+  const have = new Set([...strip.children].map(c => c.dataset.id));
+  for (const f of frames) {
+    if (!have.has(f.capture_id)) {
+      strip.insertAdjacentHTML("afterbegin", `<div class="thumb" data-id="${f.capture_id}"><img src="/api/frame/${f.capture_id}.jpg"><div><span>${esc(pretty(f.room))}</span><span class="lat"></span></div></div>`);
+      strip.firstElementChild.onclick = () => { selected = f.capture_id; follow = false; showFrame(last.frames.find(x => x.capture_id === selected)); };
+    }
+    const el = strip.querySelector(`[data-id="${f.capture_id}"] .lat`);
+    if (el) el.innerHTML = f.seconds != null ? `${f.seconds.toFixed(1)}s` : `<span class="badge b-PENDING">…</span>`;
+  }
+  if (!frames.length) strip.innerHTML = "";
+  if (frames.length) {
+    // follow mode shows the newest frame that already has its VLM reply, so the image and the
+    // answer next to it always belong together; frames still being analysed wait in the strip
+    const answered = frames.filter(f => f.status !== "PENDING");
+    const newest = answered.length ? answered[answered.length - 1] : frames[frames.length - 1];
+    const target = follow ? newest : frames.find(x => x.capture_id === selected) || newest;
+    showFrame(target);
+  } else {
+    $("noFrame").hidden = false; $("bigImg").hidden = true; $("bigTag").hidden = true; $("bigCap").hidden = true;
+  }
+  const doneF = frames.filter(f => f.seconds != null && f.status === "COMPLETED");
+  $("sFrames").textContent = doneF.length;
+  $("sAvg").textContent = doneF.length ? (doneF.reduce((a, f) => a + f.seconds, 0) / doneF.length).toFixed(2) : "—";
+  $("sLast").textContent = doneF.length ? doneF[doneF.length - 1].seconds.toFixed(2) : "—";
+
+  // summary
+  if (s.summary) {
+    $("summaryCard").hidden = false;
+    const sm = s.summary;
+    const text = sm.summary || sm.text || sm.report || null;
+    $("summary").innerHTML = (text ? `<p class="desc">${esc(typeof text === "string" ? text : JSON.stringify(text, null, 2))}</p>` : "") +
+      `<details><summary>raw</summary><pre>${esc(JSON.stringify(sm, null, 2))}</pre></details>`;
+  } else $("summaryCard").hidden = true;
+
+  $("log").textContent = s.log.join("\n");
+}
+
+async function refresh() {
+  try { render(await (await fetch("/api/state")).json()); } catch (e) { $("stage").textContent = "offline"; }
+}
+function refreshLive() {
+  const img = new Image();
+  img.onload = () => { $("liveImg").src = img.src; setTimeout(refreshLive, 400); };
+  img.onerror = () => setTimeout(refreshLive, 2000);
+  img.src = "/api/live.jpg?t=" + Date.now();
+}
+function refreshBird() {
+  const img = new Image();
+  img.onload = () => { $("birdImg").src = img.src; $("birdImg").hidden = false; $("noBird").hidden = true; setTimeout(refreshBird, 150); };
+  img.onerror = () => setTimeout(refreshBird, 2000);
+  img.src = "/api/birdseye.jpg?t=" + Date.now();
+}
+function refreshChase() {
+  const img = new Image();
+  img.onload = () => { $("chaseImg").src = img.src; $("chaseImg").hidden = false; $("noChase").hidden = true; setTimeout(refreshChase, 150); };
+  img.onerror = () => setTimeout(refreshChase, 2000);
+  img.src = "/api/chase.jpg?t=" + Date.now();
+}
+
+// ---- factory map: simple floor plan in map-frame metres (SVG y = -map y, so north is up)
+const SVGNS = "http://www.w3.org/2000/svg";
+let fmap = null, trail = [], trailRun = null, mapRunning = false;
+function svgEl(tag, attrs, parent) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  if (parent) parent.appendChild(el);
+  return el;
+}
+async function initMap() {
+  let info;
+  try { info = await (await fetch("/api/map.json")).json(); } catch (e) { setTimeout(initMap, 3000); return; }
+  const svg = $("mapSvg");
+  svg.innerHTML = "";
+  const rs = info.regions || [];
+  if (!rs.length) return;
+  const pad = 2;
+  const x0 = Math.min(...rs.map(r => r.rect[0])) - pad, x1 = Math.max(...rs.map(r => r.rect[2])) + pad;
+  const y0 = Math.min(...rs.map(r => r.rect[1])) - pad, y1 = Math.max(...rs.map(r => r.rect[3])) + pad;
+  svg.setAttribute("viewBox", `${x0} ${-y1} ${x1 - x0} ${y1 - y0}`);
+  document.documentElement.style.setProperty("--map-aspect", ((x1 - x0) / (y1 - y0)).toFixed(3));
+  const box = (r, cls) => svgEl("rect", {x: r[0], y: -r[3], width: r[2] - r[0], height: r[3] - r[1], rx: 0.8, class: cls}, svg);
+  rs.filter(r => r.kind !== "room").forEach(r => box(r.rect, "hall"));
+  const roomEls = {};
+  for (const r of rs.filter(r => r.kind === "room")) {
+    const rect = box(r.rect, "room");
+    const cx = (r.rect[0] + r.rect[2]) / 2, top = -r.rect[3] + 3;       // names along the top edge, clear of the car
+    const text = svgEl("text", {x: cx, y: top}, svg);
+    pretty(r.id).split(" ").forEach((w, i) => { const t = svgEl("tspan", {x: cx, dy: i ? "1.15em" : 0}, text); t.textContent = w; });
+    roomEls[r.id] = {rect, text};
+  }
+  const P = info.points || {};
+  if (P.START) svgEl("circle", {cx: P.START[0], cy: -P.START[1], r: 1.4, class: "start"}, svg);
+  const trailEl = svgEl("polyline", {class: "trail", points: ""}, svg);
+  const target = svgEl("circle", {r: 1.6, class: "target", visibility: "hidden"}, svg);
+  const car = svgEl("g", {visibility: "hidden"}, svg);
+  svgEl("circle", {r: 3.6, class: "car-halo"}, car);
+  svgEl("polygon", {points: "3.2,0 -2.2,-2.3 -1.1,0 -2.2,2.3", class: "car"}, car);
+  fmap = {points: P, roomEls, trailEl, target, car};
+  if (last) renderMap(last);
+}
+function renderMap(s) {
+  if (!fmap) return;
+  const finished = s.stage === "done";
+  mapRunning = ["inspecting", "returning"].includes(s.stage);
+  if (s.started_at !== trailRun) { trailRun = s.started_at; trail = []; fmap.trailEl.setAttribute("points", ""); }
+  const curIdx = s.room ? s.picked.indexOf(s.room) : -1;
+  const roomDone = s.room && s.room !== "START" && s.stops.length && s.stop_index >= s.stops.length;
+  const active = mapRunning || finished || s.stage === "stopped";
+  for (const [id, el] of Object.entries(fmap.roomEls)) {
+    const i = s.picked.indexOf(id);
+    let cls = "";
+    if (active && i >= 0) {
+      if (finished || s.stage === "returning" || i < curIdx || (i === curIdx && roomDone)) cls = "done";
+      else if (i === curIdx && mapRunning) cls = "current";
+      else cls = "queued";
+    }
+    el.rect.setAttribute("class", "room " + cls);
+    el.text.setAttribute("class", cls ? "on" : "");
+  }
+  const goal = mapRunning ? fmap.points[s.stops[s.stop_index]] : null;
+  fmap.target.setAttribute("visibility", goal ? "visible" : "hidden");
+  if (goal) { fmap.target.setAttribute("cx", goal[0]); fmap.target.setAttribute("cy", -goal[1]); }
+}
+async function pollPose() {
+  try {
+    const p = (await (await fetch("/api/pose")).json()).pose;
+    if (fmap) {
+      fmap.car.setAttribute("visibility", p ? "visible" : "hidden");
+      if (p) {
+        fmap.car.setAttribute("transform", `translate(${p[0]} ${-p[1]}) rotate(${(-p[2] * 180 / Math.PI).toFixed(1)})`);
+        const q = trail[trail.length - 1];
+        if (mapRunning && (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.3)) {
+          trail.push([p[0], p[1]]);
+          if (trail.length > 6000) trail.shift();
+          fmap.trailEl.setAttribute("points", trail.map(t => `${t[0]},${-t[1]}`).join(" "));
+        }
+      }
+    }
+  } catch (e) {}
+  setTimeout(pollPose, 250);
+}
+$("mapSvg").addEventListener("click", () => { $("mapOverlay").appendChild($("mapSvg")); $("mapOverlay").hidden = false; });
+$("mapOverlay").addEventListener("click", () => {
+  $("mapOverlay").hidden = true;
+  document.querySelector(".map-key").before($("mapSvg"));
+});
+
+$("countBtn").onclick = buildPicks;
+$("count").addEventListener("keydown", e => { if (e.key === "Enter") buildPicks(); });
+$("startBtn").onclick = () => { autoArm(); start(); };
+$("sendBtn").onclick = () => { autoArm(); sendText(); };
+$("cmdText").addEventListener("focus", autoArm);
+$("autoRec").checked = autoRec;
+$("autoRec").onchange = e => { autoRec = e.target.checked; try { localStorage.setItem("autoRec", autoRec ? "1" : "0"); } catch (err) {} };
+let vlmHidden = false;
+try { vlmHidden = localStorage.getItem("vlmHidden") === "1"; } catch (e) {}
+function setVlmHidden(h) {
+  vlmHidden = h;
+  document.body.classList.toggle("vlm-hidden", h);
+  $("vlmToggle").textContent = h ? "Show" : "Hide";
+  try { localStorage.setItem("vlmHidden", h ? "1" : "0"); } catch (e) {}
+}
+$("vlmToggle").onclick = () => setVlmHidden(!vlmHidden);
+setVlmHidden(vlmHidden);
+$("recBtn").onclick = () => recCall(rec.recording ? "/api/record/stop" : "/api/record/start", {auto: false});
+setInterval(pollRec, 1000); pollRec();
+$("cmdText").addEventListener("input", textReady);
+$("cmdText").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!$("sendBtn").disabled) sendText(); } });
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => setMode(t.dataset.mode));
+setMode(mode);
+$("stopBtn").onclick = () => fetch("/api/stop", {method: "POST"}).then(refresh);
+$("bigImg").addEventListener("click", () => { follow = true; });
+setInterval(refresh, 1000);
+refresh(); refreshLive(); refreshChase(); refreshBird(); initMap(); pollPose();
+</script>
+</body>
+</html>

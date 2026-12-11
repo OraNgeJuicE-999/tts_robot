@@ -7,7 +7,6 @@
   <maintainer email="itri@todo.todo">itri</maintainer>
   <license>TODO: License declaration</license>
 
-  <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>
   <exec_depend>nav2_amcl</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a SLAM map of factory.usda against the true walls from build_factory_usda.py.
 
-    python3 check_map.py ~/tts_robot/maps/factory_without_objs.yaml [more.yaml ...]
+    python3 check_map.py ~/tts_robot/maps/factory_with_objects01.yaml [more.yaml ...]
 
 For each map prints, per room, how far the mapped wall pixels are from the
 true wall faces (median / 90th percentile, metres), and writes

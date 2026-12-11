@@ -9,6 +9,7 @@ Isaac Sim world, but not a general-purpose assumption on real hardware.
 Usage: ros2 run jetracer_navigation set_initial_pose
 """
 import sys
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -30,10 +31,16 @@ class SetInitialPose(Node):
 
         # Publisher needs at least one subscriber (amcl) connected before a
         # single publish is guaranteed to land -- give it a moment.
-        for _ in range(20):
+        # 2026-12-11: plain sleep, not rclpy.spin_once -- this runs inside
+        # rclpy.spin(), and a nested spin_once raised "Executor is already
+        # spinning" whenever amcl wasn't discovered yet. The subscription
+        # count updates without spinning. Waits up to 10 s.
+        for _ in range(100):
             if self.pub.get_subscription_count() > 0:
                 break
-            rclpy.spin_once(self, timeout_sec=0.1)
+            time.sleep(0.1)
+        else:
+            self.get_logger().warn('no /initialpose subscriber (is amcl running?) -- publishing anyway')
 
         pose = PoseWithCovarianceStamped()
         pose.header.frame_id = 'map'

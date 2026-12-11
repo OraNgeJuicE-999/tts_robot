@@ -17,7 +17,7 @@ class GoalBridge(Node):
     def __init__(self):
         super().__init__('goal_bridge')
 
-        location_path = os.path.join(get_package_share_directory('jetracer_navigation'), 'config', 'locations.json')
+        location_path = os.path.join(get_package_share_directory('jetracer_navigation'), 'config', 'locations_factory.json')
         self.declare_parameter('location_file', location_path)
         self.location_file = self.get_parameter('location_file').value
 

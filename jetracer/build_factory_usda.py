@@ -1345,6 +1345,68 @@ ROBOT = '''def "leatherback_ROS_01" (
         active = true
     )
     {
+        # chase camera -> /chase_rgb (640x360, every 2nd frame) for the inspection UI
+        def OmniGraphNode "isaac_create_render_product_chase"
+        {
+            custom rel inputs:cameraPrim = </leatherback_ROS_01/Rigid_Bodies/Chassis/Camera_Chase> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom bool inputs:enabled
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </leatherback_ROS_01/ROS_Sensors/on_playback_tick.outputs:tick>
+            custom uint inputs:height = 360
+            custom uint inputs:width = 640
+            token node:type = "isaacsim.core.nodes.IsaacCreateRenderProduct"
+            int node:typeVersion = 2
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom token outputs:renderProductPath
+        }
+
+        def OmniGraphNode "ros2_camera_helper_chase"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </leatherback_ROS_01/ROS_Sensors/ros2_context.outputs:context>
+            custom bool inputs:enabled
+            custom bool inputs:enableSemanticLabels
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </leatherback_ROS_01/ROS_Sensors/isaac_create_render_product_chase.outputs:execOut>
+            custom string inputs:frameId = "leatherback_chase_camera"
+            custom uint inputs:frameSkipCount = 1
+            custom string inputs:nodeNamespace
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </leatherback_ROS_01/ROS_Sensors/isaac_create_render_product_chase.outputs:renderProductPath>
+            custom bool inputs:resetSimulationTimeOnStop
+            custom string inputs:semanticLabelsTopicName
+            custom float2 inputs:stereoOffset
+            custom string inputs:topicName = "chase_rgb"
+            custom token inputs:type = "rgb" (
+                allowedTokens = ["rgb", "rgb_h264", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
+            )
+            custom bool inputs:useSystemTime
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraHelper"
+            int node:typeVersion = 2
+        }
+
         over "isaac_create_render_product_01" (
             active = false
         )
@@ -1570,13 +1632,173 @@ def PhysicsScene "PhysicsScene" (
 '''
 
 
+BIRDSEYE = r"""# Bird's-eye camera for the inspection UI: 15 m above the car, looking straight down,
+# image up = world +Y (the car's start heading). A ScriptNode moves it with the car's
+# position (not rotation) every tick; publishes /birdseye_rgb (960x540, every 2nd frame).
+def Camera "BirdsEyeCam"
+{
+    float2 clippingRange = (1, 1000)
+    float focalLength = 18.147562
+    float horizontalAperture = 20.955
+    float verticalAperture = 11.787188
+    double3 xformOp:translate = (0, 3, 15)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def OmniGraph "BirdsEye_Graph"
+{
+    token evaluationMode = "Automatic"
+    token evaluator:type = "execution"
+    token fabricCacheBacking = "StageWithoutHistory"
+    int2 fileFormatVersion = (1, 9)
+    token pipelineStage = "pipelineStageSimulation"
+
+    def OmniGraphNode "tick"
+    {
+        token node:type = "omni.graph.action.OnPlaybackTick"
+        int node:typeVersion = 2
+        custom double outputs:deltaSeconds
+        custom double outputs:frame
+        custom uint outputs:tick (
+            customData = {
+                bool isExecution = 1
+            }
+        )
+        custom double outputs:time
+    }
+
+    def OmniGraphNode "ros2_context"
+    {
+        custom uchar inputs:domain_id
+        custom bool inputs:useDomainIDEnvVar
+        token node:type = "isaacsim.ros2.bridge.ROS2Context"
+        int node:typeVersion = 2
+        custom uint64 outputs:context
+    }
+
+    def OmniGraphNode "render_product"
+    {
+        custom rel inputs:cameraPrim = </BirdsEyeCam> (
+            customData = {
+                dictionary omni = {
+                    dictionary graph = {
+                        string relType = "target"
+                    }
+                }
+            }
+        )
+        custom bool inputs:enabled
+        custom uint inputs:execIn (
+            customData = {
+                bool isExecution = 1
+            }
+        )
+        prepend uint inputs:execIn.connect = </BirdsEye_Graph/tick.outputs:tick>
+        custom uint inputs:height = 540
+        custom uint inputs:width = 960
+        token node:type = "isaacsim.core.nodes.IsaacCreateRenderProduct"
+        int node:typeVersion = 2
+        custom uint outputs:execOut (
+            customData = {
+                bool isExecution = 1
+            }
+        )
+        custom token outputs:renderProductPath
+    }
+
+    def OmniGraphNode "ros2_camera"
+    {
+        custom uint64 inputs:context
+        prepend uint64 inputs:context.connect = </BirdsEye_Graph/ros2_context.outputs:context>
+        custom bool inputs:enabled
+        custom bool inputs:enableSemanticLabels
+        custom uint inputs:execIn (
+            customData = {
+                bool isExecution = 1
+            }
+        )
+        prepend uint inputs:execIn.connect = </BirdsEye_Graph/render_product.outputs:execOut>
+        custom string inputs:frameId = "birdseye_camera"
+        custom uint inputs:frameSkipCount = 1
+        custom string inputs:nodeNamespace
+        custom string inputs:qosProfile
+        custom uint64 inputs:queueSize
+        custom token inputs:renderProductPath
+        prepend token inputs:renderProductPath.connect = </BirdsEye_Graph/render_product.outputs:renderProductPath>
+        custom bool inputs:resetSimulationTimeOnStop
+        custom string inputs:semanticLabelsTopicName
+        custom float2 inputs:stereoOffset
+        custom string inputs:topicName = "birdseye_rgb"
+        custom token inputs:type = "rgb" (
+            allowedTokens = ["rgb", "rgb_h264", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
+        )
+        custom bool inputs:useSystemTime
+        token node:type = "isaacsim.ros2.bridge.ROS2CameraHelper"
+        int node:typeVersion = 2
+    }
+
+    def OmniGraphNode "follow_car"
+    {
+        custom uint inputs:execIn (
+            customData = {
+                bool isExecution = 1
+            }
+        )
+        prepend uint inputs:execIn.connect = </BirdsEye_Graph/tick.outputs:tick>
+        custom string inputs:script = '''# keeps /BirdsEyeCam 15 m above the car (position only; the view stays north-up)
+import omni.physx, omni.usd
+from pxr import Gf, UsdGeom
+CAR = "/leatherback_ROS_01/Rigid_Bodies/Chassis"
+CAM = "/BirdsEyeCam"
+HEIGHT = 15.0
+_op = None
+
+def setup(db):
+    global _op
+    _op = None
+
+def compute(db):
+    global _op
+    if _op is None:
+        prim = omni.usd.get_context().get_stage().GetPrimAtPath(CAM)
+        if not prim:
+            return True
+        _op = next((o for o in UsdGeom.Xformable(prim).GetOrderedXformOps()
+                    if o.GetOpType() == UsdGeom.XformOp.TypeTranslate), None)
+        if _op is None:
+            return True
+    t = omni.physx.get_physx_interface().get_rigidbody_transformation(CAR)
+    if t and t.get("ret_val"):                 # the car exists (inactive in the dog scene)
+        p = t["position"]
+        _op.Set(Gf.Vec3d(p[0], p[1], p[2] + HEIGHT))
+    return True
+
+def cleanup(db):
+    global _op
+    _op = None
+'''
+        custom token inputs:scriptPath
+        custom bool inputs:usePath
+        token node:type = "omni.graph.scriptnode.ScriptNode"
+        int node:typeVersion = 2
+        custom uint outputs:execOut (
+            customData = {
+                bool isExecution = 1
+            }
+        )
+        custom bool state:omni_initialized
+    }
+}
+"""
+
+
 def main():
     robot = (ROBOT.replace("@X@", repr(ROBOT_START[0]))
                   .replace("@Y@", repr(ROBOT_START[1]))
                   .replace("@Z@", repr(ROBOT_START[2])))
     factory, movable = environment()
     text = (header() + ground_plane() + "\n" + lights() + "\n" + factory + "\n" + movable + "\n"
-            + ROS_CLOCK + "\n" + robot)
+            + ROS_CLOCK + "\n" + robot + "\n" + BIRDSEYE)
     with open(OUT, "w") as f:
         f.write(text)
     print(f"wrote {OUT} ({movable.count('def \"asset\"')} movable props, "

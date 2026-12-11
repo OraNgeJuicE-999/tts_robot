@@ -179,6 +179,106 @@ def sweep_points(frame, clearance, rect_px, pin_px, area_m2):
     return out
 
 
+# --- hand-made route fixes (2026-10-08, from driving the car) ----------------------------
+# The map only shows conveyor LEGS (the belts are above the lidar), so A* plans under
+# belts -- and things standing under them trap the car. These rooms get hand-made pins
+# and sweep orders that keep every leg in the open aisles (check the result with
+# draw_survey_routes.py, which draws the real belt footprints from factory_obstacles.py).
+# Point specs: "NAME_SWnn" = that GENERATED sweep point, ("mid", a, b) = halfway between
+# two generated points, ("at", x, y) = map-frame metres (factory_with_objects01).
+# Every resolved point is snapped to the nearest spot with MIN_CLEARANCE_M.
+ROUTE_FIXES = {
+    "PRODUCTION": {
+        "pin": ("mid", "PRODUCTION_SW07", "PRODUCTION_SW08"),    # bottom of the hall
+        "sweep": [
+            "PRODUCTION_SW01", "PRODUCTION_SW02", "PRODUCTION_SW03", "PRODUCTION_SW04",   # 1-4 up the west side
+            ("at", 7.6, 54.9),                                 # 5: north of the west belt row's end
+            "PRODUCTION_SW05",                                 # 6 (was 5)
+            ("mid", "PRODUCTION_SW01", "PRODUCTION_SW07"),     # 7: back down, between old 1 and 7
+            "PRODUCTION_SW07",                                 # 8 (was 7)
+            "PRODUCTION_SW06",                                 # 9 (was 6)
+            ("mid", "PRODUCTION_SW05", "PRODUCTION_SW11"),     # 10: top, between old 5 and 11
+            ("at", 23.6, 56.5),                                # 11: north of the east belt row's end
+            "PRODUCTION_SW11",                                 # 12 (was 11)
+            "PRODUCTION_SW10",                                 # 13 (was 10)
+            "PRODUCTION_SW09",                                 # 14 (was 9)
+            "PRODUCTION_SW08",                                 # 15 (was 8) -- then back to the pin
+        ],
+    },
+    "WAREHOUSE": {
+        "pin": "WAREHOUSE_SW03",              # quick-survey stop = the sweep's point 3 (user, 2026-10-08)
+        "sweep": ["WAREHOUSE_SW01", "WAREHOUSE_SW02", "WAREHOUSE_SW03", "WAREHOUSE_SW04", "WAREHOUSE_SW05"],
+    },
+    "SHIPPING": {
+        "pin": ("at", 86.6, 31.3),            # beside the lower forklift, clear of the belt's end
+        "sweep": [                            # once around the sorting belt, never across it
+            "SHIPPING_SW07", "SHIPPING_SW05", "SHIPPING_SW04", "SHIPPING_SW01",   # up the west side
+            ("at", 87.1, 52.4),               # round the belt's north end
+            "SHIPPING_SW02", "SHIPPING_SW03",                                     # down the east side
+            "SHIPPING_SW06", "SHIPPING_SW09", "SHIPPING_SW08",                    # along the south end
+        ],
+    },
+}
+# extra named waypoints (not part of any sweep), same point specs
+WAYPOINTS = {
+    # inside Production's west door, south of the belt rows' ends (they stop at y 29.3 and
+    # the door is beside the west row's last belt -- straight in/out goes under it)
+    "PRODUCTION_WEST_DOOR": ("at", 5.0, 28.0),
+}
+# room-to-room legs that must detour through other stops (both quick_survey and full_survey)
+TRANSIT = {
+    ("HEAVY_STORES", "MACHINE_SHOP"): ["PRODUCTION_WEST_DOOR", "PRODUCTION"],   # not across Production
+    ("PRODUCTION", "HEAVY_STORES"): ["PRODUCTION_WEST_DOOR"],
+    ("HEAVY_STORES", "PRODUCTION"): ["PRODUCTION_WEST_DOOR"],
+}
+
+
+def apply_route_fixes(frame, clearance, locations, pins, sweeps):
+    """ROUTE_FIXES above -> locations, pins, sweeps (in place)."""
+    ok = np.argwhere(clearance >= MIN_CLEARANCE_M)
+
+    def resolve(spec):
+        if isinstance(spec, str):
+            mx, my = locations[spec]["x"], locations[spec]["y"]
+        elif spec[0] == "mid":
+            _, a, b = spec
+            mx = (locations[a]["x"] + locations[b]["x"]) / 2
+            my = (locations[a]["y"] + locations[b]["y"]) / 2
+        else:
+            _, mx, my = spec
+        col, row = (int(round(v)) for v in frame.map_to_px(mx, my))
+        r, c = ok[np.argmin(np.hypot(ok[:, 0] - row, ok[:, 1] - col))]
+        return frame.px_to_map(c, r)
+
+    for name, spec in WAYPOINTS.items():
+        x, y = resolve(spec)
+        locations[name] = {"x": round(x, 3), "y": round(y, 3), "yaw": 0.0}
+        pins[name] = tuple(int(round(v)) for v in frame.map_to_px(x, y))
+    for room, fix in ROUTE_FIXES.items():
+        if room not in locations:
+            continue
+        pin = resolve(fix["pin"])
+        seq = [resolve(spec) for spec in fix["sweep"]]          # resolve before renaming anything
+        for k in [k for k in locations if k.startswith(room + "_SW")]:
+            del locations[k]
+        locations[room] = {"x": round(pin[0], 3), "y": round(pin[1], 3), "yaw": 0.0}
+        pins[room] = tuple(int(round(v)) for v in frame.map_to_px(*pin))
+        names = []
+        for k, (x, y) in enumerate(seq, 1):
+            locations[f"{room}_SW{k:02d}"] = {"x": round(x, 3), "y": round(y, 3), "yaw": 0.0}
+            names.append(f"{room}_SW{k:02d}")
+        sweeps[room] = [room] + names + [room]
+        print(f"route fixes: {room} pin -> ({pin[0]:.2f}, {pin[1]:.2f}); sweep re-ordered, {len(names)} points")
+
+
+def with_transit(stops):
+    """Insert TRANSIT detours between consecutive stops."""
+    out = stops[:1]
+    for a, b in zip(stops, stops[1:]):
+        out += TRANSIT.get((a, b), []) + [b]
+    return out
+
+
 def write_json(path, locations, courses):
     with open(path, "w") as f:
         f.write("{\n")
@@ -240,8 +340,10 @@ def main(map_yaml):
     locations["START"] = {"x": 0.0, "y": 0.0, "yaw": 0.0}
     pins["START"] = tuple(int(v) for v in frame.map_to_px(0.0, 0.0))
 
+    apply_route_fixes(frame, clearance, locations, pins, sweeps)
+
     quick = [n for n in SURVEY if n in locations]
-    courses = {"quick_survey": quick}
+    courses = {"quick_survey": with_transit(quick)}
     for room in quick:
         if room in sweeps:
             courses[f"sweep_{room.lower()}"] = sweeps[room]
@@ -249,10 +351,10 @@ def main(map_yaml):
     for room in quick:
         if room in sweeps:
             full += sweeps[room]
-    courses["full_survey"] = full + ["START"]
+    courses["full_survey"] = with_transit(full + ["START"])
 
     write_json(OUT_JSON, locations, courses)
-    print(f"\nwrote {OUT_JSON}: {len(locations)} locations; quick_survey {len(quick)} stops, "
+    print(f"\nwrote {OUT_JSON}: {len(locations)} locations; quick_survey {len(courses['quick_survey'])} stops, "
           f"{len(sweeps)} room sweeps, full_survey {len(courses['full_survey'])} stops")
 
     # preview: pins, sweep points and each sweep's order (straight lines; real routes: draw_survey_routes.py)

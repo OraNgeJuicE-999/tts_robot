@@ -29,10 +29,12 @@ def generate_launch_description():
 
     declare_slam_params_file_cmd = DeclareLaunchArgument(
         'slam_params_file',
-        default_value=os.path.expanduser('~/tts_robot/slam_config/mapper_params_online_async.yaml'),
+        # 2026-12: default switched to the factory params (the main scene); the
+        # office/tester runs used slam_config/mapper_params_online_async.yaml
+        # (removed from the repo 2026-12-11, in git history)
+        default_value=os.path.expanduser('~/tts_robot/slam_config/mapper_params_factory.yaml'),
         description=(
-            'slam_toolbox parameters. For factory.usda use '
-            'slam_params_file:=~/tts_robot/slam_config/mapper_params_factory.yaml'
+            'slam_toolbox parameters. Defaults to the factory params (trust Isaac odometry more).'
         ),
     )
 

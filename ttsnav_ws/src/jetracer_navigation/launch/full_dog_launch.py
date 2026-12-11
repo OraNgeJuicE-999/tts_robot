@@ -1,7 +1,6 @@
 """Full stack for the Spot robot dog (factory_dog.usda): bringup_dog_launch.py +
 control_dog_launch.py + RViz. The dog speaks the car's topics, so control (A*,
-goal_bridge, vlm_bridge, location markers) is the car stack; DWA runs with one fix
-(dwa_controller_dog).
+goal_bridge, vlm_bridge, location markers) is the car stack, unchanged.
 
     ros2 launch jetracer_navigation full_dog_launch.py \
         map_yaml_file:=$HOME/tts_robot/maps/factory_with_objects01.yaml \

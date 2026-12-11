@@ -7,8 +7,8 @@ Copy of bringup_launch.py with the two things that differ for the dog:
     ~0.1 m), so keep points from 0.15 m above the floor up to 1.5 m
 Everything else (map_server, AMCL, ...) is unchanged. Used by full_dog_launch.py.
 
-Starts the "general infrastructure" nodes together: robot_state_publisher,
-map_server + amcl (with their lifecycle transitions handled automatically),
+Starts the "general infrastructure" nodes together: map_server + amcl
+(with their lifecycle transitions handled automatically),
 and pointcloud_to_laserscan. a_star_planner and rviz2 are intentionally left
 out — run those manually so you can rebuild/restart them independently
 without tearing down everything else.
@@ -38,29 +38,19 @@ def generate_launch_description():
         # SLAM map, built 2026-09-18, used while debugging DWA) -- switch
         # back to that with map_yaml_file:=~/tts_robot/maps/tester.yaml if
         # you need the tester environment again.
-        default_value=os.path.expanduser('~/tts_robot/maps/office01.yaml'),
+        # 2026-12: default switched to the factory map (the main scene).
+        # 2026-12-11: the tester/office maps were removed from the repo (in git
+        # history before the cleanup commit).
+        default_value=os.path.expanduser('~/tts_robot/maps/factory_with_objects01.yaml'),
         description=(
-            'Map yaml to load. Defaults to the office SLAM map (office01, '
-            'built 2026-09-11); pass '
-            'map_yaml_file:=<path>/office1_ground_truth.yaml to localize '
-            'against the Occupancy Map Generator ground-truth map instead.'
+            'Map yaml to load. Defaults to the factory map (factory_with_objects01, '
+            'paired with config/locations_factory.json).'
         ),
     )
 
-    urdf_path = os.path.expanduser('~/tts_robot/jetracer.urdf')
-    with open(urdf_path, 'r') as f:
-        robot_description = f.read()
-
-    robot_state_publisher_node = Node(
-        package='robot_state_publisher',
-        executable='robot_state_publisher',
-        name='robot_state_publisher',
-        output='screen',
-        parameters=[{
-            'robot_description': robot_description,
-            'use_sim_time': use_sim_time,
-        }],
-    )
+    # 2026-12-11: robot_state_publisher (+ ~/tts_robot/jetracer.urdf) removed --
+    # nothing used its wheel/camera frames: Isaac publishes odom->base_link and
+    # the static lidar TF below gives the lidar frame.
 
     map_server_node = Node(
         package='nav2_map_server',
@@ -154,7 +144,6 @@ def generate_launch_description():
     return LaunchDescription([
         declare_use_sim_time_cmd,
         declare_map_yaml_file_cmd,
-        robot_state_publisher_node,
         map_server_node,
         amcl_node,
         lidar_tf_node,

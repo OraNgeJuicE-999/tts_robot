@@ -29,7 +29,7 @@ HTTP API (JSON unless noted; send `Authorization: Bearer <token>` if a token is 
 
 Run (sourced workspace, Isaac Sim open with the isaacsim.ros2.sim_control extension enabled):
     ros2 run jetracer_navigation robot_server -- \\
-        --launch-arg map_yaml_file:=$HOME/tts_robot/maps/factory.yaml \\
+        --launch-arg map_yaml_file:=$HOME/tts_robot/maps/factory_with_objects01.yaml \\
         --scene $HOME/tts_robot/jetracer/factory.usda --token SECRET
 """
 

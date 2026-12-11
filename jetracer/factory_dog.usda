@@ -98,6 +98,17 @@ def Xform "Spot" (
             double3 xformOp:translate = (0.45, 0, 0.05)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
         }
+
+        def Camera "Camera_Chase"
+        {
+            float2 clippingRange = (0.01, 10000000)
+            float focalLength = 18.147562
+            float horizontalAperture = 20.955
+            float verticalAperture = 15.2908
+            quatd xformOp:orient = (0.579227965339569, 0.4055797876726389, -0.405579787672639, -0.5792279653395693)
+            double3 xformOp:translate = (-2.2, 0, 1)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
     }
 }
 
@@ -318,6 +329,67 @@ def "Spot_ROS"
             custom float2 inputs:stereoOffset
             custom string inputs:topicName = "depth"
             custom token inputs:type = "depth" (
+                allowedTokens = ["rgb", "rgb_h264", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
+            )
+            custom bool inputs:useSystemTime
+            token node:type = "isaacsim.ros2.bridge.ROS2CameraHelper"
+            int node:typeVersion = 2
+        }
+
+        def OmniGraphNode "chase_render"
+        {
+            custom rel inputs:cameraPrim = </Spot/body/Camera_Chase> (
+                customData = {
+                    dictionary omni = {
+                        dictionary graph = {
+                            string relType = "target"
+                        }
+                    }
+                }
+            )
+            custom bool inputs:enabled
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </Spot_ROS/Sensors/tick.outputs:tick>
+            custom uint inputs:height = 360
+            custom uint inputs:width = 640
+            token node:type = "isaacsim.core.nodes.IsaacCreateRenderProduct"
+            int node:typeVersion = 2
+            custom uint outputs:execOut (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            custom token outputs:renderProductPath
+        }
+
+        def OmniGraphNode "chase_rgb"
+        {
+            custom uint64 inputs:context
+            prepend uint64 inputs:context.connect = </Spot_ROS/Sensors/context.outputs:context>
+            custom bool inputs:enabled
+            custom bool inputs:enableSemanticLabels
+            custom uint inputs:execIn (
+                customData = {
+                    bool isExecution = 1
+                }
+            )
+            prepend uint inputs:execIn.connect = </Spot_ROS/Sensors/chase_render.outputs:execOut>
+            custom string inputs:frameId = "dog_chase_camera"
+            custom uint inputs:frameSkipCount = 1
+            custom string inputs:nodeNamespace
+            custom string inputs:qosProfile
+            custom uint64 inputs:queueSize
+            custom token inputs:renderProductPath
+            prepend token inputs:renderProductPath.connect = </Spot_ROS/Sensors/chase_render.outputs:renderProductPath>
+            custom bool inputs:resetSimulationTimeOnStop
+            custom string inputs:semanticLabelsTopicName
+            custom float2 inputs:stereoOffset
+            custom string inputs:topicName = "chase_rgb"
+            custom token inputs:type = "rgb" (
                 allowedTokens = ["rgb", "rgb_h264", "depth", "depth_pcl", "instance_segmentation", "semantic_segmentation", "bbox_2d_tight", "bbox_2d_loose", "bbox_3d"]
             )
             custom bool inputs:useSystemTime
@@ -592,6 +664,45 @@ def cleanup(db):
     }
 }
 
+over "BirdsEye_Graph"
+{
+    over "follow_car"
+    {
+        custom string inputs:script = '''# keeps /BirdsEyeCam 15 m above the car (position only; the view stays north-up)
+import omni.physx, omni.usd
+from pxr import Gf, UsdGeom
+CAR = "/Spot/body"   # dog scene: follow the dog
+CAM = "/BirdsEyeCam"
+HEIGHT = 15.0
+_op = None
+
+def setup(db):
+    global _op
+    _op = None
+
+def compute(db):
+    global _op
+    if _op is None:
+        prim = omni.usd.get_context().get_stage().GetPrimAtPath(CAM)
+        if not prim:
+            return True
+        _op = next((o for o in UsdGeom.Xformable(prim).GetOrderedXformOps()
+                    if o.GetOpType() == UsdGeom.XformOp.TypeTranslate), None)
+        if _op is None:
+            return True
+    t = omni.physx.get_physx_interface().get_rigidbody_transformation(CAR)
+    if t and t.get("ret_val"):                 # the car exists (inactive in the dog scene)
+        p = t["position"]
+        _op.Set(Gf.Vec3d(p[0], p[1], p[2] + HEIGHT))
+    return True
+
+def cleanup(db):
+    global _op
+    _op = None
+'''
+    }
+}
+
 over "Render"
 {
     over "OmniverseKit"
@@ -604,6 +715,11 @@ over "Render"
             }
 
             over "Replicator"
+            {
+                rel camera = </Spot/body/Camera>
+            }
+
+            over "Replicator_01"
             {
                 rel camera = </Spot/body/Camera>
             }

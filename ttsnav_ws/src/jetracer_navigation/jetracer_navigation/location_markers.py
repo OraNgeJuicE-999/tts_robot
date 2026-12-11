@@ -30,7 +30,7 @@ COURSE_COLORS = [(0.15, 0.45, 1.0), (1.0, 0.55, 0.0), (0.2, 0.8, 0.3)]
 class LocationMarkers(Node):
     def __init__(self):
         super().__init__("location_markers")
-        default = os.path.join(get_package_share_directory("jetracer_navigation"), "config", "locations.json")
+        default = os.path.join(get_package_share_directory("jetracer_navigation"), "config", "locations_factory.json")
         self.declare_parameter("location_file", default)
         self.declare_parameter("frame_id", "map")
         self.declare_parameter("courses", "quick_survey,sweep_*")

@@ -1,3 +1,51 @@
+# colcon build output
 build/
 install/
 log/
+ttsnav_ws/build/
+ttsnav_ws/install/
+ttsnav_ws/log/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# external repo: dog-client is cloned separately (private repo jopusun/dog-client),
+# see docs/01_SETUP.md -- never commit local copies
+dog-client*/
+
+# run output: logs, screen recordings, recorded test runs (keep the runner scripts)
+logs/
+recordings/
+test_recordings/*
+!test_recordings/run_test_car.py
+!test_recordings/run_test_dog.py
+inspection_ui/browser_profile/
+
+# SLAM pose graphs (tens of MB each; only the .pgm/.yaml maps are needed)
+*.posegraph
+maps/*_posegraph.data
+
+# local backups and experiment leftovers
+backups/
+mapping_full_course*/
+mapping_test*/
+anim_test/
+jetracer_clean/
+robot_client_bundle/
+robot_client_bundle.zip
+agent_methods.txt
+bench_bresenham.py
+motion_pedestrian_spawn.py
+factory_inspection_report.pdf
+leatherback_test.usd
+jetracer/test.usd
+
+# office scene furniture: 171 MB, one file over GitHub's 100 MB limit (old scene, not shipped)
+office_items/
+
+# unfinished earlier drafts of robot_server.py (unused; kept on disk only)
+ttsnav_ws/src/jetracer_navigation/jetracer_navigation/robot_api.py
+ttsnav_ws/src/jetracer_navigation/jetracer_navigation/sim_bridge_adapter.py

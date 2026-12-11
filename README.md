@@ -1,133 +1,123 @@
 # tts_robot
 
-Robot navigation simulation for an Ackermann-steered rover ("JetRacer" /
-NVIDIA Leatherback) driving an office scene in Isaac Sim, controlled by a
-custom ROS2 stack: an A* global planner feeding a Dynamic Window Approach
-(DWA) local planner, localized with `slam_toolbox`/AMCL, optionally driven
-by spoken commands through a separate voice/VLM service.
+Simulated **factory inspection robot** in NVIDIA Isaac Sim, driven by a custom ROS 2 (Jazzy)
+navigation stack. You tell it, by typing or speaking, which rooms to inspect. An AI server's
+language model turns the sentence into a list of rooms, the robot drives to each room and sweeps
+it, and a vision-language model (VLM) checks the camera frames for incidents (fire, smoke,
+toppled equipment, fallen objects, liquid on the floor).
+
+There are **two robot versions** in the same 12-room factory, sharing one navigation stack, one
+map and one room list:
+
+| | **Car** | **Robot dog** |
+|---|---|---|
+| Robot | NVIDIA Leatherback (Ackermann car, stands in for the JetRacer) | Boston Dynamics Spot (walking policy) |
+| Isaac scene | `jetracer/factory.usda` | `jetracer/factory_dog.usda` |
+| Run guide | **[docs/03_RUN_CAR.md](docs/03_RUN_CAR.md)** | **[docs/04_RUN_DOG.md](docs/04_RUN_DOG.md)** |
+| Scripts | `start_car_*.sh`, `start_inspection_demo.sh car`, `run_test_car.py` | `start_dog_*.sh`, `start_inspection_demo.sh dog`, `run_test_dog.py` |
+
+## Guides (read in order)
+
+| | Guide | What it covers |
+|---|---|---|
+| 1 | [docs/01_SETUP.md](docs/01_SETUP.md) | Install: ROS 2 packages, Isaac Sim, building the workspace, the dog-client |
+| 2 | [docs/02_BUILD_A_MAP.md](docs/02_BUILD_A_MAP.md) | Building a new factory map with SLAM and pinning the rooms on it (only needed if the layout changes) |
+| 3 | [docs/03_RUN_CAR.md](docs/03_RUN_CAR.md) | Running the car: one terminal, or separate terminals with RViz + the dog-client adapter, commands, remote control |
+| 4 | [docs/04_RUN_DOG.md](docs/04_RUN_DOG.md) | The same for the robot dog, and what is different about it |
+| 5 | [docs/05_INSPECTION_DEMO.md](docs/05_INSPECTION_DEMO.md) | The web UI demo: sentence → rooms swept → live VLM results, screen recording |
+| 6 | [docs/06_ISAAC_MCP.md](docs/06_ISAAC_MCP.md) | Optional: letting Claude Code control Isaac Sim through MCP |
+| | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Known issues and fixes |
+
+**Quick start (car)**, after setup: open `jetracer/factory.usda` in Isaac Sim and press Play, then
+
+```bash
+~/tts_robot/start_car_nav.sh                         # map, localization, navigation, RViz
+ros2 run jetracer_navigation set_initial_pose        # second terminal: localize at START
+ros2 topic pub --once /robot_command std_msgs/msg/String \
+  "{data: '{\"command_name\": \"sweep\", \"parameters\": {\"rooms\": [\"warehouse\"]}}'}"
+```
+
+(The second terminal needs `source /opt/ros/jazzy/setup.bash && source ~/tts_robot/ttsnav_ws/install/setup.bash` first.)
+
+## How it fits together
 
 ```
- speech ──▶ dog-client (external) ──▶ HTTP bridge :8090 ──▶ dog_bridge_adapter ──▶ /robot_command
-                                                                                         │
-                                                                                         ▼
-                                                                                    goal_bridge
-                                                                                         │
-                                                                                         ▼
-                                              /goal_pose ──▶ a_star_planner ──▶ /plan ──▶ dwa_controller ──▶ /ackermann_cmd
-                                                                                         ▲
-                                                          /scan, /tf, /map ──────────────┘
-                                                          (Isaac Sim + slam_toolbox/AMCL)
+ typed / spoken sentence
+        │
+        ▼
+ inspection UI :8095  or  dog_bridge_adapter ◀──▶ dog-client :8090 ◀──▶ AI server (language model, VLM)
+        │                     (one room at a time; camera frames go back for VLM analysis)
+        ▼
+ robot_client ──HTTP :8000──▶ robot_server ──┐
+ RViz 2D Goal Pose / ros2 topic pub ─────────┼──▶ /robot_command ──▶ goal_bridge ──/goal_pose──▶ a_star_planner
+                                             │                       (room names,            │ /plan
+                                             │                        courses, sweeps)       ▼
+ Isaac Sim (car or dog) ◀──── /ackermann_cmd ──────────────────────────────────────── dwa_controller
+        │                                                                                    ▲
+        └── /point_cloud ─▶ pointcloud_to_laserscan ─▶ /scan ─▶ AMCL (on the saved map) ─▶ /tf ┘
 ```
 
-Everything downstream of `/robot_command` also works standalone, without
-the voice stack: drive with `teleop_keyboard`, send a `2D Goal Pose` in
-RViz, or publish a named course (see [Running it](#running-it) below).
+- **Localization:** AMCL on the saved factory map (`maps/factory_with_objects01`), lidar turned
+  into `/scan`.
+- **Global planner:** `a_star_planner`, A\* on the map → `/plan`.
+- **Local planner:** `dwa_controller`, a Dynamic Window Approach that follows the plan around
+  live obstacles and publishes `/ackermann_cmd`. Both robots listen on that topic.
+- **Named places:** `goal_bridge` reads `/robot_command` (`navigate <ROOM>`, `sweep`, courses)
+  using `config/locations_factory.json` (12 rooms, START, sweep points, courses).
+- **Language + vision:** the external **dog-client** (despite the name, it works with both
+  robots) and the AI server.
 
 ## Repository layout
 
+**The Isaac Sim scenes are in the repo and open directly** (File → Open in Isaac Sim):
+`jetracer/factory.usda` (car), `jetracer/factory_dog.usda` (dog), `jetracer/factory_mapping.usda`
+(map building). Besides the small `jetracer/assets/` file, they load stock props and robots from
+NVIDIA's asset server, so the first open needs internet.
+
 | Path | What it is |
 |---|---|
-| `ttsnav_ws/` | The ROS2 (Jazzy) workspace — the actual navigation stack. See below. |
-| `jetracer/jetracer.usda` | Main Isaac Sim stage: the office scene + robot payload, sensors, ROS2 OmniGraph wiring. Primary scene used for real navigation runs. |
-| `jetracer/payloads/` | USD payload layers referenced by `jetracer.usda` (robot body, materials, physics). |
-| `jetracer.xacro` / `jetracer.urdf` | The original custom JetRacer robot description. `robot_state_publisher` still loads the `.urdf`; the simulated body itself is the NVIDIA Leatherback sample asset, not this xacro's geometry (kept for reference/TF tree structure). |
-| `Office1.usdc` | The office building model referenced into `jetracer.usda`. |
-| `tester.usd` | A smaller, simplified test environment (open corridor + a few obstacles) used for isolating navigation/DWA bugs away from the full office scene's complexity. |
-| `maps/` | Saved occupancy grids (`.pgm`/`.yaml`) for `nav2_map_server`: `office01` (current default, built from the office scene) and `tester` (built from `tester.usd`), plus older `office1_*` snapshots from earlier mapping passes. |
-| `slam_config/` | `slam_toolbox` parameters (`mapper_params_online_async.yaml`) used while mapping. |
-| `textures/` | Texture assets referenced by the USD scenes. |
-| `docs/jetracer-measurements.html` | Physical reference measurements for the original JetRacer. |
-| `dog-client 1/`, `dog-client-f24ab78/` | Local copies of a separate, external repo (the "Inspection Dog Client") that owns the voice pipeline: mic capture → VAD → ASR → VLM-issued commands, exposed over a local HTTP bridge on `:8090`. Not part of this project's own codebase — see [Voice/VLM integration](#voicevlm-integration). |
-| `mapping_full_course*/`, `mapping_test*/`, `office_items/`, `jetracer_clean/`, `leatherback_test.usd`, `anim_test/`, `bench_bresenham.py`, `motion_pedestrian_spawn.py`, `agent_methods.txt` | Scratch/experiment scenes and one-off scripts from earlier debugging sessions — not part of the active pipeline. |
-| `build/`, `install/`, `log/` | colcon build output (gitignored). |
+| `ttsnav_ws/src/jetracer_navigation/` | **The ROS 2 package**: nodes, launch files, room list, RViz configs. Build with `colcon build` in `ttsnav_ws/`. |
+| `jetracer/factory.usda` | Car scene (main). **Generated** by `jetracer/build_factory_usda.py`: edit the script, not the `.usda`. |
+| `jetracer/factory_dog.usda` | Robot dog scene, layered on `factory.usda`. **Generated** by `jetracer/build_factory_dog_usda.py`. Spot's walking: `jetracer/spot_walker.py`. |
+| `jetracer/factory_mapping.usda` | Factory without movable props, for building maps. |
+| `jetracer/*.py` | Map and route tools: `factory_mapping_drive.py`, `check_map.py`, `check_reachability.py`, `make_factory_locations.py`, `draw_survey_routes.py`, `factory_obstacles.py`, `where_am_i.py`, `test_dog_walk.py`. |
+| `maps/` | Occupancy maps. **Current: `factory_with_objects01`** (+ its room outlines and route images). |
+| `slam_config/` | slam_toolbox parameters (`mapper_params_factory.yaml` is the default). |
+| `start_car_nav.sh` / `start_dog_nav.sh` | Whole nav stack + RViz in one terminal. |
+| `start_car_robot_server.sh` / `start_dog_robot_server.sh` | HTTP remote-control server (port 8000). |
+| `inspection_ui/` | The inspection demo web UI + recorder; `start_inspection_demo.sh car\|dog`, `stop_inspection_demo.sh`, `open_ui_window.sh`. |
+| `robot_client/` | Python client + CLI for the robot server, for use from another computer. |
+| `test_recordings/run_test_car.py`, `run_test_dog.py` | Fully automatic recorded demo runs. |
 
-## The ROS2 package — `ttsnav_ws/src/jetracer_navigation`
+**Removed 2026-12-11** (unused by the factory car/dog version): the old office scene
+(`jetracer.usda`, `Office1.usdc`, `payloads/`, `textures/`), the DWA tester scene, office/tester
+and older factory maps, the office room list, the JetRacer URDF/xacro/measurements page and
+`robot_state_publisher`, and unused launch/RViz/SLAM configs. They're in git history before that
+commit if ever needed.
 
-### Nodes (`jetracer_navigation/`)
+**Not in this repo:** the dog-client (`jopusun/dog-client`, private; set up per
+[01_SETUP.md](docs/01_SETUP.md#14-dog-client-only-for-voicetext-commands-and-the-vlm)), Isaac Sim,
+and run output (`logs/`, `recordings/`, test run folders), which are created locally.
+
+## The ROS 2 package: `jetracer_navigation`
 
 | Node | Role |
 |---|---|
-| `a_star_planner.py` (+ `a_star.py`, `planner.py`) | Global planner. On a new `/goal_pose`, A*-searches the loaded `/map` and publishes a `nav_msgs/Path` on `/plan`. `planner.py` is a generic template-method base class; `a_star.py` is the concrete search, kept ROS-free and independently testable. |
-| `dwa_controller.py` (+ `dwa.py`, `utils.py`, `primitives.py`) | Local planner. Follows `/plan` while reacting to live `/scan` obstacles, publishing `AckermannDriveStamped` on `ackermann_cmd`. Runs a genuine Dynamic Window Approach (sampled `(v, steer)` candidates scored by clearance/heading/velocity/path-alignment cost) with a bounded backup-recovery behavior for when no forward candidate is valid, plus an escalating "find any escape direction" fallback if backup itself keeps failing. `dwa.py`/`utils.py`/`primitives.py` hold the pure search/kinematics/data-structure logic with no ROS imports, so they're testable standalone; `dwa_controller.py` is the only ROS2 wrapper around them. Publishes `/dwa_local_map` (the local costmap) and `/dwa_candidates` (a `MarkerArray` of every sampled trajectory, colored by outcome) for live debugging in RViz. |
-| `goal_bridge.py` | Turns named-location commands into `/goal_pose`. Subscribes `/robot_command` (JSON: `{"command_name": "navigate", "parameters": {"destination": "TOP_LEFT"}}` or a course name), looks names up via `locations.py`/`config/locations.json`, and walks multi-waypoint courses (`"survey"`, `"full_survey"`) one leg at a time as `/goal_reached` fires. |
-| `locations.py` | Loads/looks up named waypoints from `config/locations.json`. |
-| `teleop_keyboard.py` | Manual `wasd`-style keyboard driving, publishing directly to `/ackermann_cmd`. |
-| `set_initial_pose.py` | One-shot script that reads ground-truth `/odom` and publishes it to `/initialpose`, so AMCL starts from the real position instead of a manual RViz click. |
-| `vlm_bridge.py` / `vlm_client.py` | A direct ROS2↔VLM-backend bridge (transcript → parsed command), calling the same remote FastAPI server the dog-client talks to. Currently overlaps with the dog-client's own transcript→command path — see [Voice/VLM integration](#voicevlm-integration). |
-| `dog_bridge_adapter.py` / `dog_bridge_client.py` | The ROS2-side integration with the external dog-client's local HTTP bridge (`:8090`). `dog_bridge_client.py` is a plain HTTP client (no ROS imports); `dog_bridge_adapter.py` polls it for navigation commands, translates them onto `/robot_command`, reports `/goal_reached` back as arrival/failure, and forwards camera frames for VLM analysis. See [Voice/VLM integration](#voicevlm-integration). |
-| `nav_node.py` | Empty scaffold ("Hi from jetracer_navigation"), not wired into any launch file. |
+| `a_star_planner` | Global planner: `/goal_pose` → A\* on `/map` → `/plan`. Pure Python, single-threaded (long routes take 20-60 s). The search itself (`a_star.py`) has no ROS imports. |
+| `dwa_controller` | Local planner: follows `/plan` against live `/scan`, publishes `ackermann_cmd`, reports `/goal_reached`; back-up recovery when boxed in. Debug topics `/dwa_local_map`, `/dwa_candidates`. Pure logic in `dwa.py`, `utils.py`, `primitives.py`. |
+| `goal_bridge` | `/robot_command` JSON → `/goal_pose`: `navigate`, `sweep`, courses; advances on `/goal_reached`. |
+| `location_markers` | Room pins, sweep points and courses as RViz markers (`/location_markers`). |
+| `set_initial_pose` | One-shot: true pose from `/odom` → `/initialpose`, so AMCL starts at the right place. |
+| `teleop_keyboard` | Drive by hand on `/ackermann_cmd`. |
+| `dog_bridge_adapter` | Connects dog-client to the stack (room targets → `navigate`, frames → VLM). See the run guides, Option B. |
+| `robot_server` | HTTP remote-control API; owns the nav launch and resets Isaac. |
+| `vlm_bridge` | `/transcript` text → AI server → `/robot_command` (used by `robot_server`'s `say`). |
 
-### Launch files (`launch/`)
-
-| File | Brings up |
+| Launch file | Starts |
 |---|---|
-| `mapping_launch.py` | `pointcloud_to_laserscan` + `slam_toolbox` (online async) — for building a new map. No `map_server`/`amcl`. |
-| `bringup_launch.py` | `robot_state_publisher`, `map_server` (defaults to `maps/office01.yaml`), `amcl`, `pointcloud_to_laserscan` — localization against an existing map. |
-| `navigation_launch.py` | `a_star_planner` + `dwa_controller` only. |
-| `control_launch.py` | `a_star_planner` + `dwa_controller` + `goal_bridge` + `vlm_bridge`. |
-| `full_launch.py` | `bringup_launch.py` + `control_launch.py` + RViz (`rviz/leatherback.rviz`) — the normal way to run the full office-scene stack in one command. |
-| `tester_full_launch.py` | Same as `full_launch.py`, but overrides the map to `maps/tester.yaml` and RViz to `rviz/dwa_tester.rviz` — for testing against `tester.usd`. |
+| `bringup_launch.py` / `bringup_dog_launch.py` | Localization: map server, AMCL, lidar TF, lidar → `/scan` |
+| `control_launch.py` / `control_dog_launch.py` | Navigation: A\*, DWA, goal_bridge, vlm_bridge, location markers |
+| `full_launch.py` / `full_dog_launch.py` | Both + RViz |
+| `mapping_launch.py` | SLAM (slam_toolbox) for building a map |
 
-### RViz configs (`rviz/`)
-
-`leatherback.rviz` (office scene, default), `dwa_tester.rviz` (tester scene),
-`jetracer_nav.rviz`, `jetracer_ground_truth_office.rviz`.
-
-## Voice/VLM integration
-
-Voice control is split across two independently-deployed programs that
-only agree on an HTTP contract, deliberately never sharing Python code:
-
-- **The dog-client** (`dog-client 1/`, `dog-client-f24ab78/`) — an external
-  project (not part of this repo's own design) that owns the microphone:
-  ALSA capture → WebRTC VAD → ASR → a remote VLM/ASR backend that parses
-  the transcript into a structured command. It exposes that command over a
-  local FastAPI bridge on `127.0.0.1:8090` for an "independent navigation
-  program" to poll — that program is us.
-- **`dog_bridge_client.py` / `dog_bridge_adapter.py`** (this repo) — poll
-  `:8090` for a pending navigation target, translate it onto
-  `/robot_command` (which `goal_bridge.py` turns into a `/goal_pose`),
-  and report arrival/failure back once `/goal_reached` fires. Also
-  forwards periodic camera frames for VLM image analysis while a
-  navigation command is active.
-
-The dog-client's command vocabulary is currently just the four map
-corners (`TOP_LEFT`/`TOP_RIGHT`/`BOTTOM_LEFT`/`BOTTOM_RIGHT`); the richer
-named waypoints and multi-leg courses in `config/locations.json` are only
-reachable directly via `/robot_command`, not yet through voice.
-
-## Running it
-
-All commands assume `cd ttsnav_ws && colcon build && source install/setup.bash` first.
-
-**Build a new map** (drive around with `teleop_keyboard`, then save):
-```bash
-ros2 launch jetracer_navigation mapping_launch.py
-ros2 run jetracer_navigation teleop_keyboard
-ros2 run nav2_map_server map_saver_cli -f ~/tts_robot/maps/<name>
-```
-
-**Full stack against the office scene** (`jetracer.usda`, map `office01`):
-```bash
-ros2 launch jetracer_navigation full_launch.py
-```
-
-**Full stack against the small test scene** (`tester.usd`, map `tester`):
-```bash
-ros2 launch jetracer_navigation tester_full_launch.py
-```
-
-Then, in RViz, set a `2D Pose Estimate` if AMCL hasn't localized yet, and
-either click `2D Goal Pose`, or drive by name/course over `/robot_command`:
-```bash
-ros2 topic pub --once /robot_command std_msgs/msg/String \
-  "{data: '{\"command_name\": \"navigate\", \"parameters\": {\"destination\": \"TOP_LEFT\"}}'}"
-
-ros2 topic pub --once /robot_command std_msgs/msg/String "{data: '{\"command_name\": \"survey\"}'}"
-```
-
-**Voice control**: start the dog-client separately (its own venv, see its
-own README), then bring up `dog_bridge_adapter` alongside the stack above:
-```bash
-ros2 run jetracer_navigation dog_bridge_adapter
-```
+Defaults everywhere: map `maps/factory_with_objects01.yaml`, room list `config/locations_factory.json`.

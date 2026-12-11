@@ -103,8 +103,10 @@ class DWAController(Node):
         self.recovery_speed = 0.3            # m/s, fixed reverse speed used during recovery
         self.recovery_start_pos = None
         self.recovery_start_time = None
-        self.recovery_v = 0.0                # chosen once in start_recovery() (or escalated in run_recovery()), held for the whole maneuver
-        self.recovery_steer = 0.0            # chosen once in start_recovery(), held for the whole maneuver
+        self.recovery_v = 0.0                # fixed reverse speed during a normal backup, or the escape (v, s) pair once escalated
+        self.recovery_steer = 0.0            # re-picked every cycle during a normal backup (see run_recovery) -- fixed once escalated
+        self.recovery_entry_steer = 0.0      # self.last_steer at the moment start_recovery() fired -- the direction-switch reference, held fixed all maneuver
+        self.recovery_escaping = False       # True once find_any_escape() has committed to a one-shot (v, s) pair -- stop re-picking steer
         self.recovery_attempts = 0           # consecutive backup timeouts -- escalates to find_any_escape() after a couple
         self.min_scan_dist = None
         self.previous_world_map = None
@@ -427,6 +429,16 @@ class DWAController(Node):
         for px, py in hit_points:
             grid[py][px] = 1
 
+        # bresenham() returns each ray's cells WITHOUT its start cell, so the
+        # robot's own cell -- where every ray starts -- is never cleared from
+        # the all-occupied starting grid. Left set, inflation grows it into a
+        # block around the robot, every v>0 candidate starts inside an
+        # "obstacle" ([STUCK] ... collided) and DWA creeps at v=0.05; persisted,
+        # it would also leave a phantom obstacle behind every cell the robot
+        # has stood on. Clear it before the grid is saved or inflated.
+        if 0 <= origin_px < grid_size and 0 <= origin_py < grid_size:
+            grid[origin_py][origin_px] = 0
+
         self.min_scan_dist = min_dist
 
         # Save the RAW (pre-inflation) grid as next cycle's persistence
@@ -486,6 +498,17 @@ class DWAController(Node):
         
 
     def get_local_goal(self) -> tuple:
+        """Farthest point along self.path, up to lookahead_distance ahead,
+        that the car can actually curve onto from its current pose without
+        exceeding its own minimum turning radius. At a sharp corner, the
+        fixed-lookahead_distance point can sit somewhere a straight pure-
+        pursuit arc to it would require a tighter turn than the car can
+        make -- heading_cost and path_alignment_cost then pull against each
+        other and the car crawls/oscillates through the corner instead of
+        just taking it. Falling back to a closer point (same geometry
+        pure_pursuit_steer() uses, just to test feasibility instead of
+        computing the angle) fixes that before it ever gets stuck, rather
+        than reacting after wasting cycles there."""
         state = self.get_current_state()
         p = (state.x, state.y)
 
@@ -505,7 +528,21 @@ class DWAController(Node):
             last = self.path[-1].pose.position
             return (last.x, last.y)
 
-        remaining = self.lookahead_distance
+        min_turn_radius = self.dwa.config.wheelbase / math.tan(self.dwa.config.max_steer)
+        candidates = [
+            self._point_at_distance(best_i, best_point, d)
+            for d in (self.lookahead_distance, self.lookahead_distance / 2, self.lookahead_distance / 4)
+        ]
+        for point in candidates:
+            if self._reachable_curvature(state, point, min_turn_radius):
+                return point
+        return candidates[-1]  # none cleared the check -- closest candidate is the least-bad option
+
+    def _point_at_distance(self, best_i, best_point, distance):
+        """self.path, walked forward `distance` from best_point (the
+        closest point on the path to the robot, at segment best_i) --
+        clamped to the final path point if the path is shorter than that."""
+        remaining = distance
         next_point = (self.path[best_i + 1].pose.position.x, self.path[best_i + 1].pose.position.y)
         first_leg = float(np.hypot(next_point[0] - best_point[0], next_point[1] - best_point[1]))
         if remaining <= first_leg:
@@ -525,10 +562,24 @@ class DWAController(Node):
                 return (a[0] + frac * (b[0] - a[0]), a[1] + frac * (b[1] - a[1]))
             remaining -= seg_len
 
-        
-
         last = self.path[-1].pose.position
         return (last.x, last.y)
+
+    def _reachable_curvature(self, state, point, min_turn_radius) -> bool:
+        """Whether the car could curve onto `point` from its current pose
+        without exceeding min_turn_radius -- same bearing/curvature math as
+        pure_pursuit_steer(), used here only to test feasibility."""
+        dx = point[0] - state.x
+        dy = point[1] - state.y
+        lx = dx * math.cos(state.theta) + dy * math.sin(state.theta)
+        ly = -dx * math.sin(state.theta) + dy * math.cos(state.theta)
+        L = math.hypot(lx, ly)
+        if L < 1e-3:
+            return True
+        curvature = 2.0 * ly / (L ** 2)
+        if abs(curvature) < 1e-6:
+            return True  # effectively straight ahead
+        return abs(1.0 / curvature) >= min_turn_radius
 
     def check_goal_reached(self, state):
         """Publish True on /goal_reached, once, when the robot is
@@ -830,12 +881,23 @@ class DWAController(Node):
         return max(self.dwa.config.min_steer, min(self.dwa.config.max_steer, steer))
 
     def start_recovery(self, state, reason=None):
-        """Begin a bounded backup recovery: pick a steering direction once
-        (whichever of left/straight/right has the most clearance right now),
-        then back away in that fixed direction until either
-        recovery_distance is covered or recovery_time_cap is hit."""
+        """Begin a bounded backup recovery: back away at a fixed reverse
+        speed, re-picking the steering direction every cycle in
+        run_recovery() -- preferring the lock opposite the steer the car
+        was using right before it got stuck (recovery_entry_steer) -- until
+        either recovery_distance is covered or recovery_time_cap is hit."""
+        # Captured before choose_recovery_steer()/run_recovery() ever publish
+        # a recovery command, since Ackermann_cmd_publisher overwrites
+        # self.last_steer on every publish including recovery ones -- if
+        # choose_recovery_steer() compared against self.last_steer directly,
+        # it would be comparing the recovery steer against itself from the
+        # second cycle on, which just flips back and forth between the same
+        # two angles instead of holding a consistent "switch direction from
+        # how I got stuck" reference for the whole maneuver.
+        self.recovery_entry_steer = self.last_steer
         self.recovery_v = -self.recovery_speed
         self.recovery_steer = self.choose_recovery_steer(state)
+        self.recovery_escaping = False
         self.recovery_start_pos = (state.x, state.y)
         self.recovery_start_time = self.get_clock().now()
         self.recovery_state = True
@@ -847,48 +909,51 @@ class DWAController(Node):
         self.last_logged_mode = "RECOVER"
 
     def choose_recovery_steer(self, state):
-        """Pick the steering angle for the recovery backup, once, by rolling
-        out a short reverse trajectory at min/0/max steer and comparing
-        clearance -- the same rollout_trajectory/clearance_cost machinery
-        dwa.py's normal planning already uses, just a one-shot decision here
-        instead of a per-cycle search."""
-        # TODO (coarse candidate set): only three discrete angles get
-        # considered here -- full-left, straight, full-right -- unlike
-        # normal forward planning in dwa.py, which sweeps the whole steer
-        # range at steer_resolution. bicycle_step already handles negative
-        # v correctly (the turn direction physically flips vs. forward at
-        # the same steer angle, which is correct Ackermann behavior, not a
-        # bug), so the math this runs on is sound -- the open question is
-        # just whether 3 buckets is coarse enough to sometimes pick a worse
-        # escape angle than a finer sweep would. Worth it for a one-shot
-        # decision, given the extra rollout/cost-eval calls are cheap
-        # relative to plan()'s full per-cycle search? Or does the coarse
-        # choice not actually matter much in practice, since this only
-        # needs to clear the immediate obstacle, not find an optimal path?
-        distance_map = build_distance_map(self.world_map)
-        candidates = [self.dwa.config.min_steer, 0.0, self.dwa.config.max_steer]
+        """Pick the steering angle for the recovery backup this cycle, by
+        rolling out a short reverse trajectory at a few candidate steers and
+        comparing clearance -- the same rollout_trajectory/clearance_cost
+        machinery dwa.py's normal planning already uses, just a coarse
+        sweep here instead of the full steer_resolution sweep.
 
-        best_steer = 0.0
-        best_clearance = -math.inf
+        Candidates are tried in an order that prefers switching steering
+        direction, not just maximizing instantaneous clearance: the lock
+        opposite recovery_entry_steer's sign first, then straight, then the
+        same-side lock last. Pure max-clearance picked whichever of
+        left/straight/right looked least-bad *this instant*, which in a
+        narrow symmetric notch is often ~the same angle the car drove in on
+        -- backing out on ~that same curvature just retraces the forward
+        arc, so the next forward plan drives the identical arc back in,
+        forever (stuck-in-notch loop). Actually rotating the chassis the
+        other way while reversing is what breaks that symmetry; clearance
+        is still checked (an opposite-lock that immediately collides is
+        skipped), it just isn't the first thing optimized for.
+
+        run_recovery() calls this every cycle (not just once at the start)
+        so this keeps checking the preferred direction is still
+        collision-free as the car actually moves, rather than committing to
+        one choice before any of that motion happened."""
+        distance_map = build_distance_map(self.world_map)
+        opposite = self.dwa.config.max_steer if self.recovery_entry_steer < 0 else self.dwa.config.min_steer
+        same_side = -opposite
+        candidates = [opposite, 0.0, same_side]
+
         for steer in candidates:
             traj = rollout_trajectory(
                 state, -self.recovery_speed, steer,
                 self.dwa.config.predict_time, self.dwa.config.dt, self.dwa.config.wheelbase,
             )
             cost = clearance_cost(traj, self.world_map, distance_map, self.map_info)
-            if cost == math.inf:
-                continue
-            clearance = -cost  # clearance_cost = 10 - dist_m, so a lower cost means more clearance
-            if clearance > best_clearance:
-                best_clearance = clearance
-                best_steer = steer
-        return best_steer
+            if cost != math.inf:
+                return steer
+        return 0.0  # every option collided in this short rollout -- hold straight; run_recovery's time cap will escalate to find_any_escape()
 
     def run_recovery(self, state):
         """Execute one cycle of an in-progress recovery backup: keep
-        reversing at the fixed speed/steering chosen in start_recovery()
-        until the distance target is reached (success) or the time cap is
-        hit (give up this attempt)."""
+        reversing at the fixed speed chosen in start_recovery(), but
+        re-pick the steering angle every cycle via choose_recovery_steer()
+        (unless a one-shot escape direction has been committed to -- see
+        recovery_escaping) until the distance target is reached (success)
+        or the time cap is hit (give up this attempt)."""
         traveled = math.hypot(state.x - self.recovery_start_pos[0], state.y - self.recovery_start_pos[1])
         elapsed = (self.get_clock().now() - self.recovery_start_time).nanoseconds / 1e9
 
@@ -926,6 +991,7 @@ class DWAController(Node):
                 )
                 self.recovery_v = escape_v
                 self.recovery_steer = escape_s
+                self.recovery_escaping = True
                 self.recovery_start_pos = (state.x, state.y)
                 self.recovery_start_time = self.get_clock().now()
                 self.recovery_attempts = 0
@@ -937,6 +1003,8 @@ class DWAController(Node):
             self.recovery_state = False
             return
 
+        if not self.recovery_escaping:
+            self.recovery_steer = self.choose_recovery_steer(state)
         self.Ackermann_cmd_publisher(self.recovery_v, self.recovery_steer)
 
     def find_any_escape(self, state):
